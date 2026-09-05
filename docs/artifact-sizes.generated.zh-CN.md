@@ -4,7 +4,7 @@
 
 [English](artifact-sizes.generated.md) | [文档导航](README.zh-CN.md)
 
-包版本 1.3.2，按当前仓库产物测量；gzip level 9，Brotli quality 5，1 MiB = 1,048,576 字节。
+包版本 1.3.3，按当前仓库产物测量；gzip level 9，Brotli quality 5，1 MiB = 1,048,576 字节。
 
 这些数据描述本地构建文件。相同包版本的重新构建可能产生不同字节，核对下方 JSON 中的 SHA-256 后再与发布附件比较。
 

@@ -59,7 +59,7 @@ and shape ownership.
 ## Download sizes
 
 <!-- artifact-sizes:start -->
-Package 1.3.2, measured from this checkout's artifacts; gzip level 9, Brotli quality 5, 1 MiB = 1,048,576 bytes.
+Package 1.3.3, measured from this checkout's artifacts; gzip level 9, Brotli quality 5, 1 MiB = 1,048,576 bytes.
 
 | Load | Raw MiB | gzip MiB | Brotli MiB |
 | --- | ---: | ---: | ---: |

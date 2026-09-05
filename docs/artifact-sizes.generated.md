@@ -4,7 +4,7 @@
 
 [中文](artifact-sizes.generated.zh-CN.md) | [Documentation](README.md)
 
-Package 1.3.2, measured from this checkout's artifacts; gzip level 9, Brotli quality 5, 1 MiB = 1,048,576 bytes.
+Package 1.3.3, measured from this checkout's artifacts; gzip level 9, Brotli quality 5, 1 MiB = 1,048,576 bytes.
 
 These measurements describe local build files. Rebuilding the same package version can produce different bytes; compare the SHA-256 values in the JSON below when evaluating release assets.
 

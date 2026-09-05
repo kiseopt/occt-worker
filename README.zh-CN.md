@@ -51,7 +51,7 @@ Profile 和共享模块文件作为单独的发布附件提供。共享 Main 包
 ## 下载体积
 
 <!-- artifact-sizes:start -->
-包版本 1.3.2，按当前仓库产物测量；gzip level 9，Brotli quality 5，1 MiB = 1,048,576 字节。
+包版本 1.3.3，按当前仓库产物测量；gzip level 9，Brotli quality 5，1 MiB = 1,048,576 字节。
 
 | 加载内容 | 原始 MiB | gzip MiB | Brotli MiB |
 | --- | ---: | ---: | ---: |
