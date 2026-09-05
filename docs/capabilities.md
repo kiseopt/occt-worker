@@ -1,17 +1,19 @@
-# Public CAD platform capability matrix
+# Capabilities and limits
 
-[中文说明 / Chinese guide](capabilities.zh-CN.md)
+[中文](capabilities.zh-CN.md) | [Documentation](README.md)
 
-> For exact compile-time Profile-to-operation mappings and operation counts, see the generated [Profile capability matrix](profile-capabilities.generated.md).
+This page describes implemented capabilities of the complete kernel and TypeScript SDK.
+Kernel operations are available through the protocol and typed API; parametric models
+and sketch solving run in TypeScript. The pinned OCCT source is recorded in
+[protocol/artifacts.json](../protocol/artifacts.json).
 
-This matrix describes the implemented public surface backed by the unmodified upstream OCCT commit pinned in `protocol/artifacts.json`. It does not claim to bind every non-visual OCCT class or toolkit. Rendering/UI toolkits (`TKV3d`, `AIS`, `TKOpenGl`, `TKMeshVS`), generic OCAF authoring, broader TKXMesh/TKExpress APIs, and pthread/TBB execution are outside the v1 public surface. Renderer-neutral tessellation remains public.
+Profiles provide subsets of these operations; consult the [Profile table](profile-capabilities.generated.md).
+For usage, see [the API](api.md), [File exchange](exchange.md), and
+[Parametric modeling](parametric.md).
 
-An item is listed as supported only when it:
-
-1. is available through both the protocol and typed TypeScript API;
-2. runs in the release WASM;
-3. is documented; and
-4. has integration coverage when it crosses a host boundary.
+The public API excludes rendering interfaces, generic OCAF authoring, a binding of every
+OCCT class, and pthread/TBB execution. Applications can pass tessellation output to
+their own renderer.
 
 ## Kernel and topology
 

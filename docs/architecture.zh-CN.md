@@ -1,226 +1,178 @@
-# 运行时与 WASM 架构
+# 运行时架构
 
-[English reference / 英文规范](architecture.md)
+[English](architecture.md) | [文档导航](README.zh-CN.md)
 
-本页定义已发布运行时的公开架构：协议操作如何组成语义模块、实现单元、Profile、产物和
-运行时实例，并定义形状所有权、加载、失败与内存边界。精确操作签名由[协议规范](protocol.zh-CN.md)
-负责；当前 Profile 到 operation 的映射以生成的
-[Profile 能力表](profile-capabilities.generated.zh-CN.md)为准。
+应用调用 TypeScript 方法，客户端把操作发送给编译好的 OCCT 内核，再把结果转换成句柄或
+类型化数组。每个内核实例拥有自己的几何对象和内存。
 
-## 架构模型
+内核有三种加载方式：完整的单个 WASM、Worker 中的固定 Profile，以及按需加载操作模块的共享 Main。
 
-“分层”不是一条二进制层级链。实现将下列概念分开，使 API 组织、链接边界、发布文件和
-应用选择可以独立演进：
+## 运行方式
 
-```text
-operation 目录
-       |
-       v
-语义模块
-       |
-       v
-实现单元及依赖闭包
-       |
-       v
-Profile                          shared Side 映射
-       |                                  |
-       v                                  v
-isolated Profile 产物            shared Main + Side 产物
-       \                                  /
-        +---------- 运行时实例 ------------+
-                          |
-                          v
-                    应用运行方式
-```
+### 完整独立内核
 
-| 概念 | 含义 | 权威来源 |
-| --- | --- | --- |
-| Operation | 一条公开协议命令，具有稳定的请求、结果、错误和 history 语义。 | `protocol/operations.json` 和 `protocol/operation-contracts.json` |
-| 语义模块 | 将每个 operation 分配给唯一语义所有者的能力分类。它描述操作做什么，不一定对应文件边界。 | `protocol/modules.json` 的 `semanticModules` |
-| 实现单元 | 组成链接级构建单元的源码、OCCT toolkit 和依赖。实现单元构成无环依赖图。 | `protocol/modules.json` 的 `implementationUnits` |
-| Profile | 为 isolated 运行时定义的、经过命名和测试的实现单元组合。 | `protocol/modules.json` 的 `profiles` |
-| Artifact / 产物 | 具体发布文件，例如 standalone Profile WASM、shared Main、Side WASM 或 Main JavaScript glue。 | `protocol/artifacts.json` |
-| Backend / 运行形式 | 产物的实例化和形状所有权方式：standalone、shared 或 isolated。 | 公开客户端和生成的运行时 manifest |
-| 产品预设 | 应用层选择，例如在预览与完整功能之间切换。它可以复用某个 Profile，但不是新的内核抽象。 | 应用配置 |
+`DirectClient.create(wasm)` 在调用线程上运行完整内核。
+`WorkerClient.create(factory, wasm)` 在 Worker 中运行，并将请求排队。
+两者都使用 `wasm/occt-worker.wasm`，Wasmtime 使用该文件的转换版本。
 
-`protocol/modules.json` 是拓扑定义的单一事实源。Profile 生成器据此派生 CMake 源码/toolkit
-闭包、Profile 客户端类型、运行时路由数据、shared Side 映射、CI 体积预算和 Profile 能力表。
-不得直接编辑生成文件。
+每个实例管理自己的形状。即使两个客户端加载相同文件，它们的形状句柄也不能互用。
+
+### 独立 Profile
+
+Profile 是编译进一个 WASM 文件的一组命名操作。
+`createProfileClient(profile, options)` 会立即在 Worker 中启动该 Profile。
+
+`createWorkerProfileRuntime(options)` 返回一个创建函数，调用它时才启动 Worker。
+`GeometryEngine` 据此在首次使用时加载 Profile，也可以同时保留多个 Profile，
+在路由操作时把几何复制到需要它的实例中。
+
+`EngineCompatClient` 接受 `GeometryEngine`，提供 `ShapeScope` 和
+`ParametricModel` 所使用的 `BaseClient` API。示例见[API 指南](api.zh-CN.md#客户端与生命周期)。
+
+### 共享 Main 与 Side
+
+`SharedClient` 先加载 `shared-main.mjs` 和 `shared-main.wasm`，再在首次请求某个操作时
+加载对应 Side。Side 共享 Main 的内存、分配器、函数表和形状存储，
+因此一个 Side 创建的形状可以直接交给另一个 Side。
+
+`SharedClient` 已继承 `BaseClient`，直接提供作用域、查询和导出。
+它在创建它的线程中运行。放入 Worker 时，需要应用提供 Worker 及其消息接口。
+
+Side 依次加载，同一 Side 的并发请求共用一次加载。只有注册成功的 Side 才计入已加载列表。
+加载后，Side 会一直驻留到整个实例被丢弃。
+
+Main 包含 OCCT 依赖，因此按需加载 Side 不保证首次下载一定比独立 Profile 小。
+比较时应以[产物清单](../protocol/artifacts.json)中的实际文件为准。
 
 ## Profile
 
-Profile 是能力集合，不是质量等级，也不构成严格的从小到大链。当前正式 Profile 为：
-
-| Profile ID | 用途 | 重要边界 |
-| --- | --- | --- |
-| `preview` | 导入和导出 STEP/BREP shape、探测全部文档化格式、查询拓扑和包围盒，并生成用于显示的面/边三角化数据。 | 不含基元、一般几何构造、布尔、特征建模、网格修复或 XCAF/CAD document exchange。 |
-| `core-modeling` | 几何和拓扑构造、特征建模、布尔、分析与修复。 | 不含三角化、网格编辑或一般交换格式。 |
-| `mesh` | `core-modeling` 加三角化，以及 triangulation 的检查、替换、验证和修复。 | 不含一般交换格式。 |
-| `modeling-viewer` | 与 `mesh` 使用相同能力集合和产物的产品侧名称。 | 它是别名，不是单独构建的 WASM。 |
-| `exchange` | 不含建模栈的 shape/document 与网格格式交换能力。 | 它是正交的交换预设，不是更大或更小的建模层。 |
-| `full-profile` | 在一个 isolated Profile 运行时中包含全部公开 operation。 | ID 是 `full-profile`，产物文件是 `full.wasm`。 |
-
-生成能力表包含精确语义模块、artifact 别名和 operation 数量。对于实际加载的字节，运行时
-`capabilities()` 仍是最终依据；用户自定义产物尤其如此。
-
-避免使用含糊的“最小核心”和“完全核心”：
-
-- `preview` 是最小的正式查看 Profile，不是通用 CAD 核心。
-- `core-modeling` 是最小的正式建模 Profile，不一定是理论上最小的自定义二进制。
-- `full-profile` 是完整 isolated Profile；它不同于默认 standalone 完整产物，也不同于
-  加载全部 Side 后的 shared 运行时。
-
-应用预设应直接使用正式 Profile ID。产品预设可以改变运行时的启动或关闭时机，但不会改变
-Profile 的 operation 集。
-
-## 运行形式
-
-各运行形式共享公开 operation 契约，但加载、对象身份、清理和失败影响不同。
-
-| 运行形式 | 公开入口 | 产物与加载 | Shape 所有权 | 回收与失败影响 |
-| --- | --- | --- | --- | --- |
-| Standalone full | `DirectClient`、`WorkerClient` | 将 `wasm/occt-worker.wasm` 作为一个完整静态模块加载。Wasmtime 使用单独转换的 standalone 产物。 | 一个内核实例、一个 arena 和本地 `ShapeHandle`。 | 关闭或重建实例；该实例的全部句柄失效。 |
-| Shared Main/Side | `SharedClient`；需要高层 `BaseClient` 调用面时可配合 `EngineCompatClient` | 实例化 Main 和 JavaScript glue，在某 operation 首次需要前加载其映射的 Side；并发首次加载共用一个 Promise。 | Main 与所有已加载 Side 共用一个 memory、table、allocator、kernel arena 和 handle 命名空间。 | Side 在 Main epoch 内常驻。关闭 shared client；若它运行在 dedicated Worker 中，再终止该 Worker。Main 失败或重建会使整个 shared epoch 失效。 |
-| Isolated Profile | `createProfileClient`，或将 `createWorkerProfileRuntime` 注册到 `GeometryEngine` | 每个 Profile 是独立 Worker/运行时中的静态 WASM。`createProfileClient()` 会立即启动；`createWorkerProfileRuntime()` 返回的 factory 在调用时启动。 | 句柄只属于一个 Profile 实例。`GeometryEngine` 暴露逻辑 `EngineShapeRef`，并可在多个 Profile 中维护 placement。 | Profile epoch 失效会使该 Profile 的 placement 失效；在浏览器进程边界允许的前提下，其他 Profile 仍可继续。 |
-
-应选择上表中的具体入口。`GeometryEngine` 协调 isolated Profile 运行时；`SharedClient` 是直接的 shared Main/Side
-客户端。可以通过 `EngineCompatClient` 将 shared client 适配到旧高层 API，但这不会把
-shared Main/Side 变成多个 isolated Profile Worker。
-
-### “full”的三种含义
-
-描述完整能力时应使用精确名称：
-
-| 名称 | 含义 |
+| Profile ID | 操作范围与用途 |
 | --- | --- |
-| Standalone full | `DirectClient`、`WorkerClient` 使用的默认静态 `wasm/occt-worker.wasm`，也是 Wasmtime 转换的源产物。 |
-| `full-profile` | isolated Profile ID，其发布产物为 `full.wasm`。 |
-| 完整 shared 运行时 | 一个 shared Main epoch 已加载全部所需 Side 后的状态；不存在名为“shared full”的单独产物。 |
+| `preview` | STEP/BREP 形状交换、格式探测、拓扑查询，以及查看模型所需的网格化。 |
+| `core-modeling` | 几何构造、建模、布尔、分析和修复。包含内部 BREP 传输，不含网格化和常规文件交换。 |
+| `mesh` | 核心建模，加上网格化和三角化数据的检查、编辑、修复。 |
+| `modeling-viewer` | `mesh` 的别名，使用相同产物。 |
+| `exchange` | 形状、文档和网格文件交换，不含通用建模。 |
+| `full-profile` | 全部协议操作，产物文件名为 `full.wasm`。 |
 
-这些形式可以暴露相同的协议 operation 集，但二进制、启动路径、内存布局和失败范围并不相同。
+精确范围见生成的 [Profile 能力表](profile-capabilities.generated.zh-CN.md)。
+Profile 选择操作范围，不决定几何精度。
 
-## 选择运行方式
+独立版文件和 `full-profile` 都提供完整操作集，但属于不同的分发产物。
+共享实例加载所需 Side 后，也能提供完整操作集。
 
-| 需求 | 运行方式 |
+## 形状归属与传输
+
+### 客户端句柄
+
+`ShapeHandle` 标识某个客户端实例内的形状，同时记录该客户端的运行代次，
+实现中称为 `epoch`。Worker 重建会改变代次，使旧句柄全部失效。
+
+作用域拥有形状。结束作用域时，会释放其中剩余的形状和中间结果。
+原始数字句柄不包含客户端身份，交给另一个实例时，可能恰好指向不相关的形状。
+应用代码应使用带类型和来源检查的方法。
+
+### GeometryEngine 引用
+
+`GeometryEngine` 返回 `EngineShapeRef`。它代表一个逻辑形状，可以在多个 Profile
+中拥有副本；每个副本在实现中称为 placement。
+
+跨 Profile 使用形状时，引擎导出 BREP 字节，加上包含版本、构建系列、长度和校验值的头部，
+再导入目标 Profile 的新作用域。来源形状仍然保留。
+
+副本是新的 OCCT 对象。引擎保留逻辑身份，原生对象身份和操作历史不会随之迁移。
+来源和目标副本可能同时占用内存。
+
+引擎在发送请求前及接收结果后检查运行代次。如果准备或执行期间发生重建，
+请求会失败，旧运行时的结果不会被发布。作用域清理同样检查代次，
+避免误关新运行时复用相同 ID 的作用域。
+
+一个操作的全部输入必须位于同一个可执行它的 Profile。批处理不会被拆到多个 Profile。
+`ref.releasePlacement()` 释放单个副本，`engine.releaseShape(ref.logicalId)` 释放
+该逻辑形状的全部副本，`engine.close()` 关闭全部运行时。
+
+内部传输适用于配套构建的 Profile。公开 BREP 缓存有更严格的身份要求，见
+[协议中的缓存规则](protocol.zh-CN.md#交换与缓存)。
+
+## 关闭与切换
+
+| API | 行为 |
 | --- | --- |
-| 最简单部署、npm 内置 WASM、Node.js 进程内执行或 Wasmtime | Standalone full |
-| 同一建模会话需要保留原生 shape identity，并按 operation 加载能力 | Shared Main/Side |
-| 只启动场景所需的能力集合、分别运行 Profile，或回收某个 Profile 运行时 | Isolated Profile |
-| 应用的 preview/full 模式互斥，绝不能同时保留两个运行时 | 用 isolated Profile factory 创建 `SingleRuntimeSession` |
+| `scope.end()` | 释放作用域拥有的形状。 |
+| `client.releaseAll()` | 清理客户端的所有作用域、形状和内核缓冲区。 |
+| `WorkerClient.close()` | 终止 Worker，拒绝未完成请求，使旧句柄失效。 |
+| `SharedClient.close()` | 停用客户端并使句柄失效。若由应用放入 Worker，还需终止该 Worker 才能丢弃已加载模块。 |
+| `GeometryEngine.close()` | 直接关闭已启动的运行时。自定义运行时没有 `close()` 时，改为发送 `releaseAll`。 |
+| `SingleRuntimeSession.close()` | 拒绝尚未完成的调用并关闭当前运行时。 |
 
-应用层从 preview 切换到 full 时，应先关闭旧运行时，再创建替代运行时。
-`SingleRuntimeSession.switchProfile()` 会拒绝待处理工作，等待底层调用结束，关闭旧运行时，
-然后才创建新运行时。如果替代运行时创建失败，会话进入关闭状态，不会静默恢复旧运行时；
-应用必须重新加载模型或启动新会话。旧句柄不能跨过该边界。
+`DirectClient` 没有 `close()`。释放形状和缓冲区后，需要解除对客户端的引用，
+实例才有机会被垃圾回收。结束作用域和 `releaseAll()` 都不会缩小仍在使用的 WASM 内存。
 
-`GeometryEngine` 服务于不同工作流：它可以让多个 isolated Profile 同时运行，并在它们之间
-路由操作。当产品要求先释放旧 Profile 时，不要用它替代互斥运行时切换。
+`SingleRuntimeSession.switchProfile()` 适合一次只保留一个 Profile 的应用。
+它先拒绝未完成的调用，等待底层操作结束，关闭原运行时，再创建替代运行时。
+需要限制等待时间时，应给操作设置超时。切换本身不会中断卡住的操作。
+替代运行时创建失败后，会话关闭。
 
-## Shape 所有权与迁移
+切换后需要在新运行时中重新加载或计算几何。`GeometryEngine` 则允许多个 Profile 同时运行。
 
-### Standalone 与 shared 句柄
+## 加载与校验
 
-`ShapeHandle` 属于创建它的客户端、scope 和 epoch。Shared Main 与 Side 使用同一个 arena，
-因此一个已加载 Side 生成的 shape 可由另一个已加载 Side 直接消费。数值句柄永远不能移植到
-另一个 standalone 实例、Profile Worker 或重建后的 epoch。
+npm 包包含独立版二进制、TypeScript 编译结果和清单。
+共享模块与独立 Profile 作为单独发布附件提供。本地重建后应使用本地 URL；
+仓库里的修改不会改变已发布附件。
 
-结束 scope 会释放其中剩余 shape；关闭或重建客户端会使上一 epoch 的全部句柄失效。
+`resolveArtifact(descriptor, options)` 只返回 URL，优先级依次为：
 
-### Isolated 逻辑 shape
+1. `options.resolve`；
+2. `options.baseUrl`；
+3. `options.defaultBase`；
+4. `descriptor.url`；
+5. 配置的默认发布地址。
 
-`GeometryEngine` 使用不透明 `EngineShapeRef` 表示逻辑 shape。一个逻辑 shape 可以在每个
-需要它的 Profile 中拥有一个本地 placement。当 operation 必须在另一个 Profile 中运行时，
-engine 会：
+正式的独立 Profile 在启动 Worker 前核验清单哈希，随后核对实际操作集与所选 Profile。
+自定义描述符也可声明哈希及预期协议、ABI、构建系列。这些声明用于检查，
+仍需要调用方选取相互兼容的文件。
 
-1. 通过内部 BREP 迁移路径导出源 placement；
-2. 用迁移版本、build-family 身份、长度和 checksum 包装 payload；
-3. 将其导入目标 Profile 的 scope；
-4. 记录新 placement，并让源 placement 继续有效。
+共享加载器检查构建系列、注册结果和已加载操作集，不会自动按清单哈希验证 Main 和 Side 下载。
+部署时应从可信位置一起提供这些文件；需要校验下载内容的应用，应在资源分发层完成校验。
 
-迁移采用 clone 语义，不是 move 语义。源与目标 placement 可同时存在，因此迁移可能增加瞬时
-和保留内存。由 BREP 重建会产生新的 OCCT 对象：`EngineShapeRef` 保留逻辑身份，但不保证原生
-`TShape` 身份、子形状对象身份或 operation history 引用跨迁移保持不变。
+默认的独立 Profile 浏览器加载器按 URL、产物名称和 SHA-256 缓存字节，
+每次命中后重新验证，损坏时重新下载。自定义 `loadArtifact` 和共享加载不使用该缓存，
+已编译模块也不会被持久化。
 
-一次 operation 的全部 shape 输入会共置到一个可用 Profile。`batch` 绝不会被静默拆到多个
-Profile 运行时；跨 Profile batch 会被拒绝。使用 `EngineShapeRef.releasePlacement()` 释放
-一个 placement，使用 `GeometryEngine.releaseShape(ref.logicalId)` 释放一个逻辑 shape 的全部
-placement，或关闭 engine 以关闭全部已启动运行时。
+## 内存
 
-内部 Profile 迁移 envelope 不能与公开 BREP 缓存契约混淆。公开 BREP 字节仍绑定
-[协议](protocol.zh-CN.md#交换与缓存)定义的精确运行中 WASM 身份，不是通用跨版本交换格式。
+产物大小表示下载字节数。`stats().wasmMemorySize` 表示线性内存容量，
+活动形状和缓冲区数量则描述内核管理的分配。这些值都不能单独代表整个进程的内存占用。
 
-## 加载、完整性与生命周期
+WASM 内存增长后，通常会保持最大容量，直到实例被丢弃。
+浏览器还会保留编译代码、JavaScript 对象和图形数据。
+选择 Profile 时，应使用典型模型在目标设备上测量。
 
-Profile 和 shared 产物由生成的运行时配置描述。Artifact resolver 优先使用调用方提供的
-resolver 或 base URL，否则使用 descriptor URL 或默认 release base。正式 descriptor
-带有完整性和构建身份数据。
+Worker 可以隔离请求队列，并从 JavaScript 能观察到的故障中恢复，
+但不保证拥有独立的操作系统进程。内存压力可能同时终止页面和 Worker。
+未完成的加载标记也不能证明是内存不足，环境限制见[宿主支持](hosts.zh-CN.md)。
 
-- 正式 isolated Profile 在 Worker 启动前校验哈希，并将运行时 `capabilities()` 与生成的
-  Profile operation 集核对。
-- 自定义 isolated descriptor 可以声明 hash、协议版本、ABI 版本和 build family。静态
-  Profile 类型不再描述任意自定义字节；应使用实际返回的运行时 capabilities。
-- Shared Main 与 Side 必须来自同一 build family。Side 会在 operation 派发前加载，原子
-  注册，并与声明的已加载能力集合核对。
-- Shared Side 使用 nodelete 语义。加载 Side 不是可卸载的功能开关；必须销毁 Main epoch
-  才能回收。
-- npm 包包含 standalone 完整产物。Shared 和 isolated 产物从 release manifest 或调用方
-  镜像解析；运行时懒加载不会减少 npm 安装体积。
-- 浏览器中的默认 isolated Profile loader 以 artifact 名称和 hash 为键缓存字节，并在每次
-  命中时重新校验；自定义 artifact loader 和 shared Main/Side 加载不使用该缓存。本库不会
-  持久化编译后的 `WebAssembly.Module` 对象。
+## 能力查询
 
-不得混用不同 release 或 build family 的 Main、Side 或 Profile 文件。Artifact hash、大小、
-URL、工具链身份和 build family 属于 `protocol/artifacts.json`；长期文档应指向该文件，
-而不是复制当前数值。
-
-## 内存与移动端边界
-
-三个指标回答不同问题：
-
-| 指标 | 含义 | 不能证明什么 |
-| --- | --- | --- |
-| Artifact 字节大小 | 获取、缓存并交给 WebAssembly 编译的字节数。 | 编译代码大小、活动 OCCT heap 使用或设备内存压力。 |
-| WASM 线性内存容量 | 一个活动实例的 `WebAssembly.Memory.buffer.byteLength` 或 `stats().wasmMemorySize`。 | 有效对象实际占用字节、JavaScript heap、编译代码内存或进程总内存。 |
-| 浏览器/进程内存压力 | 具体负载下编译代码、线性内存、JavaScript、图形、文件和浏览器开销之和。 | 从一次可捕获异常推导出的通用设备上限。 |
-
-线性内存按 WebAssembly page 增长，在实例生命周期内通常不会缩小。关闭所属运行时后，该内存
-才具备被回收的条件，但浏览器何时归还内存由宿主控制。因此，即使两个实例都没有很多活动
-shape handle，同时保留 preview 与 full 运行时也违背互斥低内存切换的目标。
-
-`Memory.grow` 成功达到声明 maximum，只证明 WebAssembly memory object 达到了该容量。
-增长超过候选声明 maximum 时的 `RangeError` 只分类该声明，不代表设备物理上限。在 wasm32
-地址空间上限处，再请求一页本身就是无效操作，同样不能测量可用设备 RAM。反过来，页面或
-Worker 可能被宿主终止，而不给出可捕获 JavaScript 错误。
-
-对于候选容量测试，若已达到候选声明 maximum，仅在故意多增长一页时失败，该候选应判定为
-通过。设备上限仍然无法确定；不得把该结果报告为设备支持的最高容量。
-
-Dedicated Worker 隔离队列和 handle epoch，不一定隔离操作系统内存失败。在 iOS WebKit 中，
-Worker 与页面可能共享同一个 WebContent 进程，因此硬内存终止可以同时移除两者。未完成加载
-标记只能说明上次尝试没有完成，不能将原因确定为内存不足。
-
-Profile 选择可以降低代码和能力 footprint，但更小的 artifact 不保证进程峰值按比例降低。
-应在目标宿主上用真实模型和 operation 测量，并分别报告 artifact 字节、线性内存容量和宿主
-行为观测。
-
-## Capabilities 与生成契约
-
-正式 Profile 客户端类型生成为方法子集。例如 Preview client 在静态类型上不暴露建模方法。
-这种编译期收窄是开发辅助；已加载 kernel 的 capability 检查仍是强制边界。未类型化
-JavaScript、不安全低层 request 或自定义 artifact 必须依赖运行时 `capabilities()`。
-
-下列文件各自承担不同职责：
-
-| 来源 | 职责 |
+| 查询 | 含义 |
 | --- | --- |
-| `protocol/operations.json` | Operation 目录和 history 分类。 |
-| `protocol/operation-contracts.json` | 请求/结果 schema 和冻结的协议语义。 |
-| `protocol/modules.json` | 语义模块、实现单元、依赖、Profile 和迁移 operation。 |
-| `protocol/artifacts.json` | 发布 artifact descriptor、身份、hash、大小和位置。 |
-| `protocol/build-flags.json` | capabilities 报告的构建特性。 |
-| `docs/profile-capabilities.generated.zh-CN.md` | 生成的 Profile 能力摘要。 |
-| `ts/src/profile-clients.generated.ts` | 生成的编译期 Profile 客户端子集。 |
-| `ts/src/runtime-manifest.generated.ts` | 生成的运行时路由与 artifact 配置。 |
+| `DirectClient.initialize()` 或 `WorkerClient.initialize()` | 已加载内核实际提供的操作。 |
+| `SharedClient.initialize()` | 配置的全部操作，包括尚未加载的 Side。 |
+| `SharedClient.request("capabilities", {})` | Main 中当前已经注册的操作。 |
+| `GeometryEngine.capabilities()` | 已注册 Profile 配置支持的操作，不会启动或探测运行时。 |
+| `GeometryEngine.probeProfile(id)` | 必要时启动该 Profile，读取实际能力。 |
 
-修改权威输入后运行 `npm run generate`。不得手改生成输出，也不要在架构文档中保存第二份
-能力列表。
+## 源码组织
+
+```text
+TypeScript 方法 -> 协议请求 -> C++ 操作实现 -> OCCT
+```
+
+[protocol/modules.json](../protocol/modules.json)按用途组织操作，并为构建单元指定 C++ 源码和
+OCCT 依赖。Profile 选择构建单元，共享映射则把操作分配给 Side。
+生成器据此输出 CMake 定义、Profile 类型、路由数据和能力表。
+
+操作结构和默认值来自 [operation-contracts.json](../protocol/operation-contracts.json)，
+发布文件身份来自 [artifacts.json](../protocol/artifacts.json)。
+需要更新哪些生成文件和二进制，见[构建指南](building.zh-CN.md)。

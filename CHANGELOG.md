@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Reject stale handles and results when a geometry runtime restarts during a request.
+- Keep array-copy source shapes valid when the kernel's shape storage grows.
+- Keep shared clients usable during concurrent first loads of operation modules.
+- Close engine workers directly when an operation is blocked.
+- Release undelivered shape results after a timeout, cancellation, or result-processing failure.
+
+### Changed
+
+- Rebuilt affected WASM files. The standalone artifact now uses the current ThinLTO
+  build configuration, increasing its size from about 27.5 MB to 33.5 MB.
+- Reorganized English and Chinese documentation around getting started, API use,
+  file exchange, parametric modeling, architecture, and source builds.
+- Corrected client ownership, return-value examples, cancellation, artifact checks,
+  and Node Worker integration guidance.
+
 ## 1.3.2 - 2026-09-02
 
 ### Changed

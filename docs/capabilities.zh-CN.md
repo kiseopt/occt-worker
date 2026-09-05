@@ -1,17 +1,17 @@
-# 公共 CAD 平台能力矩阵
+# 能力与限制
 
-[English reference / 英文完整矩阵](capabilities.md)
+[English](capabilities.md) | [文档导航](README.zh-CN.md)
 
-> 编译期 Profile 与操作映射及操作总数明细，参见生成的 [Profile 能力矩阵](profile-capabilities.generated.zh-CN.md)。
+本文描述完整内核和 TypeScript SDK 已实现的能力。
+内核操作通过协议和类型化 API 提供，参数模型和草图求解则由 TypeScript 层完成。
+固定的 OCCT 源码版本见 [protocol/artifacts.json](../protocol/artifacts.json)。
 
-本矩阵描述 `protocol/artifacts.json` 所固定的未修改上游 OCCT 提交支持的公共能力，但不表示项目绑定了全部非可视化 OCCT 类或工具包。`TKV3d`、`AIS`、`TKOpenGl`、`TKMeshVS` 等渲染和 UI 工具包、通用 OCAF 编辑、更广泛的 TKXMesh/TKExpress API，以及 pthread/TBB 执行均不属于 v1 公共范围。与渲染器无关的三角化仍属于公共能力。
+各 Profile 只包含其中一部分操作，精确范围见 [Profile 能力表](profile-capabilities.generated.zh-CN.md)。
+具体使用方式见 [API](api.zh-CN.md)、[文件交换](exchange.zh-CN.md)和
+[参数化建模](parametric.zh-CN.md)。
 
-仅当一项功能同时满足以下条件时，本矩阵才将其列为正式支持：
-
-1. 已通过协议和类型化 TypeScript API 提供；
-2. 可由 Release WASM 执行；
-3. 已有正式文档；
-4. 涉及宿主边界时，已有对应的集成测试。
+当前公开 API 不包含渲染界面、通用 OCAF 编辑、全部 OCCT 类绑定或 pthread/TBB 并行执行。
+可以将网格化输出交给应用自己的渲染器。
 
 ## 内核与拓扑
 
@@ -137,23 +137,18 @@
 
 ## 查询、运行时和边界
 
-- bounding box、mass properties、distance、point classification、validity、shape
-  identity、topology type、resource statistics、worker、timeout recovery 以及 Node/browser
-  宿主。
-- oriented bounding box、拓扑感知 geometric projection/intersection、带 parallel
-  状态报告的 stationary extrema 和详细 `BRepCheck` shape diagnostics。
+- 包围盒、质量属性、距离、点分类、有效性、形状身份、拓扑类型及资源统计；
+  支持 Node.js、浏览器 Worker 和超时恢复。
+- 有向包围盒、考虑拓扑的几何投影与求交、可报告连续解状态的驻点极值，
+  以及详细的 `BRepCheck` 形状诊断。
 - 可按面、边、顶点层级读取带索引的容差；编辑会返回复制后的新形状，不修改输入。
-- 所有 minimum-distance solutions、inner-solid state、稳定拓扑 support index、edge
-  parameter 和 face UV parameter。
-- 两个 face 或 wire section 之间 pipe-like shape center-path 提取。
-- section edge length、双侧 ancestor-face mapping、isolated contact vertex、
-  intersection approximation 和可选输入 pcurve。
-- 通过 `TKHLR` 的精确 B-Rep hidden-line removal，支持 parallel/perspective
-  camera projection，并在 view coordinates 返回可复用 visible/hidden edge compound。
-- 独立产物将固定 Emscripten Phase 3 wasm-EH 指令转换为标准 exception reference；
-  Wasmtime 47 可通过冻结 ABI 执行 scope、基元、boolean、bbox、tessellation、结构化错误
-  和资源清理。Node release-wasm 套件仍是完整操作测试，宿主测试只验证宿主边界和代表性
-  内核路径。
+- 返回所有最小距离解、实体内部状态、对应拓扑的索引、边参数和面 UV 参数。
+- 提取两个面或线框截面之间的管状形状中心路径。
+- 提供截面边长、两侧来源面的映射、孤立接触点、近似交线和可选的输入参数曲线。
+- 通过 `TKHLR` 精确计算 BREP 隐藏线，支持平行及透视投影，
+  在视图坐标中返回可复用的可见和隐藏边组合。
+- Wasmtime 使用转换后的独立产物。测试覆盖作用域、基元、布尔运算、包围盒、网格化、
+  结构化错误和清理。Node.js 套件检查操作行为，宿主测试检查接入方式和代表性操作。
 - 形状与边三角化、VRML、网格交换，以及 STEP/IGES 形状和 XCAF 文档传输通过单字 `SharedArrayBuffer` 提供进度与协作取消。
 - `WorkerClient.requestShared()` 分配共享输出缓冲区，并从 WASM 线性内存复制数据。共享二进制和网格输入跨 Worker 边界时不会被分离。
 - pthread/TBB 构建不属于单线程 v1；浏览器并行通过多个 Worker 和独立句柄池实现。

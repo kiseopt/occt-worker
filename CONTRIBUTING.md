@@ -1,38 +1,37 @@
 # Contributing
 
-[中文说明](CONTRIBUTING.zh-CN.md)
+[中文](CONTRIBUTING.zh-CN.md) | [Building and testing](docs/building.md)
 
-Contributions are welcome within the operation and host boundaries documented in `README.md` and `docs/hosts.md`. There is no support SLA, and roadmap decisions remain with the maintainers.
+Keep changes aligned with the supported operations in [capabilities](docs/capabilities.md)
+and the environments in [host support](docs/hosts.md).
 
-1. Initialize the three pinned submodules with `git submodule update --init --recursive`.
-2. Run `npm ci`, `npm run build:wasm`, and `npm test`.
-3. For host-facing changes, also install Chromium with `npx playwright install chromium` and run `npm run test:browser`.
-4. Add one representative success test for a new mechanism and a failure test only when it introduces a distinct failure mode.
-5. Keep protocol changes synchronized through `protocol/`; run `npm run generate` rather than editing generated files directly.
+## Change workflow
 
-## Common development commands
+1. Prepare a checkout and build the TypeScript package using the [build guide](docs/building.md).
+2. Change the owning implementation or authoritative definition under `protocol/`.
+3. Add tests that demonstrate the behavior being changed, including relevant failure cases.
+4. Regenerate definitions and rebuild any affected WASM files. A protocol change can require both.
+5. Update the relevant English and Chinese guides and run the checks appropriate to the change.
+6. Review the diff and include source, affected binaries, and their metadata together.
 
-| Command | Purpose |
-| --- | --- |
-| `npm run generate` | Regenerate protocol TypeScript types and profile definitions |
-| `npm run build` | Build protocol definitions and compile TypeScript (`dist/`) |
-| `npm run build:wasm` | Bootstrap toolchains and build the full release WebAssembly kernel |
-| `npm run build:wasm:debug` | Build the debug WebAssembly kernel with source symbols |
-| `npm test` | Run TypeScript unit test suite |
-| `npm run test:browser` | Run default browser worker tests (requires Chromium) |
-| `npm run test:browser:all` | Run browser tests across Chromium, Firefox, and WebKit |
-| `npm run test:package` | Validate packed npm consumer integration |
+Describe the concrete problem, resulting behavior, and verification in a pull request.
+For docs changes, verify local links and execute changed examples.
+[Building and testing](docs/building.md#verification) lists the unit, type, browser,
+package, Wasmtime, and shared-symbol checks.
 
 ## Repository map
 
-- `kernel/`: C++ modeling, query, exchange, and wasm boundary implementation.
-- `protocol/`: authoritative operation definitions, schemas, errors, and generated protocol inputs.
-- `ts/src/`: public TypeScript clients, types, modeling helpers, and generated declarations.
-- `tests/`: TypeScript behavior tests, browser/Wasmtime checks, and packed npm consumer tests.
-- `scripts/`: pinned toolchain bootstrap, wasm builds, protocol generation, and artifact verification.
-- `docs/`: public API, protocol, capability, host, build evidence, and release documentation.
-- `wasm/`: release runtime artifacts; generated files must pass the verification scripts before being committed.
+| Directory | Contents |
+| --- | --- |
+| `kernel/` | C++ handlers, runtime storage, and WASM interface |
+| `protocol/` | Operation contracts, module configuration, errors, and artifact identities |
+| `ts/src/` | Clients, model and sketch helpers, types, and generated runtime configuration |
+| `tests/` | Kernel, TypeScript, browser, Wasmtime, device, and package checks |
+| `scripts/` | Generation, tool bootstrap, builds, and verification |
+| `docs/` | User guides, architecture, protocol, and build reports |
+| `wasm/` | Standalone release and Wasmtime binaries |
+| `artifacts/` | Isolated Profiles and shared Main/Side files |
 
-For a protocol or operation change, update the authoritative files under `protocol/`, run `npm run generate`, then add the smallest relevant kernel, TypeScript, and consumer coverage. Keep the public capability matrix and host documentation aligned with the behavior that is actually verified.
-
-Independent project files are contributed under Apache-2.0. Changes copied from or applied to OCCT remain under OCCT's LGPL-2.1 plus exception terms and must retain their notices.
+Independent project contributions use Apache-2.0. Material copied from or applied to
+OCCT retains its LGPL-2.1 plus exception terms and notices. See [licenses](LICENSES.md)
+and [corresponding source](SOURCE.md).

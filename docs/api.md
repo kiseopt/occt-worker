@@ -1,41 +1,144 @@
-# TypeScript API reference
+# TypeScript API
 
-[中文说明 / Chinese guide](api.zh-CN.md)
+[中文](api.zh-CN.md) | [Documentation](README.md) | [Getting started](getting-started.md)
 
-## API at a glance
+Import the public API from `occt-worker`. Complete signatures are provided by
+`dist/index.d.ts` and the declarations it exports; your editor can navigate to them.
+This guide explains usage, results, and limits.
 
-| Use case | Public entry point | Reference |
-| --- | --- | --- |
-| In-process Node.js kernel | `DirectClient` and `ShapeScope` | This API reference |
-| Worker-backed Node.js or browser kernel | `WorkerClient` | [Getting started](getting-started.md) and this API reference |
-| Modeling, queries, mesh, and exchange operations | `ShapeScope` methods | [Capability matrix](capabilities.md) |
-| Low-level messages, buffers, errors, and defaults | `request()` and protocol frames | [Protocol specification](protocol.md) |
-| Wasmtime or custom host integration | Synchronous WebAssembly ABI | [Host support](hosts.md) |
-| Parametric features and sketches | `ParametricModel` and feature definitions | This API reference |
-| Shared Main/Side high-level compatibility | `SharedClient` + `EngineCompatClient` | This API reference |
-
-For how these clients map to standalone full, shared Main/Side, and isolated Profile runtimes, including shape ownership and lifecycle, see the [runtime architecture](architecture.md).
+- [Clients and lifecycle](#clients-and-lifecycle)
+- [Construction and modeling](#construction-and-modeling)
+- [Curves and surfaces](#curves-and-surfaces)
+- [Queries and diagnostics](#queries-and-diagnostics)
+- [Mesh processing](#mesh-processing)
+- [File exchange](exchange.md)
+- [Parametric modeling](parametric.md)
+- [Errors and cancellation](#errors-cancellation-and-limits)
 
 ## Clients and lifecycle
 
-`DirectClient.create(wasm, imports?)` creates an in-thread kernel. `WorkerClient.create(factory, wasm)` creates a disposable worker-backed kernel with hard timeout recovery. Both initialize against the generated protocol version and expose query, tessellation, and export methods.
+| Entry point | Purpose |
+| --- | --- |
+| `DirectClient.create(wasm, imports?, hooks?)` | Run a compiled kernel on the calling thread. |
+| `WorkerClient.create(factory, wasm, options?)` | Run in a Worker with serialized requests and timeout recovery. |
+| `createProfileClient(profile, options)` | Load a fixed Profile in a Worker with its generated method types. |
+| `SharedClient.create(options)` | Load shared Main and operation Sides; directly provides the `BaseClient` API. |
+| `new EngineCompatClient(engine)` | Use `GeometryEngine` through scopes and the parametric API. |
 
 ### Scopes and handles
 
-- `beginScope()` returns a `ShapeScope`, which owns every shape created within it. End it explicitly with `await scope.end()` or via `await using`.
-- `ShapeHandle` instances carry an epoch check and cannot be constructed from raw numbers or transferred to another/rebuilt kernel instance.
-- `scope.batch()` is the typed batch entry point; it converts every top-level `shape` or `shapes` result into provenance-checked `ShapeHandle` values.
+Shape creation methods belong to `ShapeScope`. Queries, tessellation, and exports
+belong to the client. Here `kernel` is an initialized client:
 
-### Buffers and low-level requests
+```js
+const scope = await kernel.beginScope();
+try {
+  const box = await scope.makeBox([10, 20, 30]);
+  const moved = await scope.translate(box, [5, 0, 0]);
+  console.log(await kernel.bbox(moved));
+} finally {
+  await scope.end();
+}
+```
 
-- `DirectClient.createBuffer()` exposes in-thread reusable input buffers; callers must reacquire `view()` after every WASM call because memory growth invalidates earlier views. Pass `{ bufferId }` to low-level protocol calls and release with `DirectClient.freeBuffer()`. `releaseAll()` invalidates all live direct buffers.
-- The low-level `request()` method is explicitly unsafe: it accepts raw `u32` shape handles and buffer references, bypassing TypeScript ownership and epoch provenance. Normal application code should use the typed methods instead.
+Return values depend on the method. Primitives and transforms such as `translate()`
+return a `ShapeHandle` directly by default. Boolean operations return an object with
+`shape`; requesting transform history with `includeHistory: true` also returns an
+object with `shape` and `history`. Check the method's declared return type before
+accessing `.shape`.
 
-### Custom isolated kernels
+`scope.end()` releases remaining shapes. Intermediate results are retained until
+released, even after a later operation completes. `ShapeHandle` records its client
+and runtime generation; it cannot be reused in another instance or after a Worker
+restart. Applications with language and runtime support can also use `await using`.
 
-To replace an isolated kernel, pass a custom `artifact` to `createWorkerProfileRuntime` and resolve it to the actual URL with `resolve` or `baseUrl`. `defaultBase` supplies a host-derived fallback when neither of those caller overrides is set. The path starts a Worker and performs the `capabilities` handshake, rejecting an incompatible protocol. When supplied, descriptor `sha256`, `protocolVersion`, `abiVersion`, and `buildFamily` are checked against the bytes or client build.
+`scope.batch(operations)` runs operations in order and wraps shape results at the
+paths declared by the protocol. Check its returned `error` field: a batch stops at
+the first failure, and completed results remain owned by the scope. See
+[batch execution](protocol.md#batch-execution).
 
-Generated profile client types apply only to the official profiles declared by `protocol/modules.json`. A custom artifact has no corresponding static capability narrowing; after loading it, read `runtime.request("capabilities", {})` and choose operations from the returned `ops`.
+`DirectClient` has no `close()`; `WorkerClient.close()` terminates its Worker.
+Shared clients, engines, and sessions have different cleanup behavior, described in
+[closing and switching](architecture.md#closing-and-switching-runtimes).
+
+### Use a shared client
+
+This browser example uses the static layout from [Getting started](getting-started.md#browser-worker).
+Also serve Main, its JavaScript glue, and matching Sides in the artifact directory:
+
+```js
+import { SharedClient } from "/occt-worker/dist/index.js";
+
+const kernel = await SharedClient.create({
+  baseUrl: new URL("/occt-worker/artifacts/", location.href),
+  importFactory: async (url) => (await import(url)).default,
+});
+```
+
+Call `kernel.beginScope()` directly. Use `EngineCompatClient` with `GeometryEngine`.
+Geometry work runs on the current thread; the application supplies any Worker host.
+See [loading and integrity](architecture.md#loading-and-integrity) for initialization checks.
+
+### Use Profiles through the scoped API
+
+This browser example registers the `mesh` Profile and wraps the engine with the
+scoped API. Serve the files from the [browser setup](getting-started.md#browser-worker),
+plus the selected Profile at `/occt-worker/artifacts/`:
+
+```js
+import {
+  GeometryEngine, EngineCompatClient, createWorkerProfileRuntime, RUNTIME_CONFIG,
+} from "/occt-worker/dist/index.js";
+
+const engine = new GeometryEngine();
+engine.registerProfile(
+  "mesh",
+  RUNTIME_CONFIG.profiles.mesh.artifact.buildFamily,
+  createWorkerProfileRuntime({
+    profile: "mesh",
+    baseUrl: new URL("/occt-worker/artifacts/", location.href),
+    createWorker: () => new Worker("/occt-worker/dist/worker-entry.js", { type: "module" }),
+  }),
+);
+const kernel = new EngineCompatClient(engine);
+
+try {
+  const scope = await kernel.beginScope();
+  try {
+    const box = await scope.makeBox([10, 20, 30]);
+    console.log(await kernel.bbox(box));
+  } finally {
+    await scope.end();
+  }
+} finally {
+  await kernel.close();
+}
+```
+
+Register other Profiles in the same way. Direct engine calls use `EngineShapeRef`;
+the compatibility client handles scopes and handle conversion for the higher API.
+
+### Low-level requests and buffers
+
+`request(op, args, options?)` checks TypeScript argument and result types against
+the operation name. `requestUnsafe()` permits caller-defined result types and
+freeform argument objects. Both can send raw protocol fields; numeric handles cannot
+identify their owning instance. Prefer methods such as `scope.makeBox()` and
+`kernel.bbox()` over managing numeric handles yourself.
+
+`DirectClient.createBuffer()` creates reusable input storage in the same thread.
+Pass `{ bufferId }` to a low-level call, reacquire `view()` after every WASM call
+because memory growth may invalidate previous views, and release with `freeBuffer()`.
+`releaseAll()` also invalidates these buffers.
+
+### Custom kernels
+
+Pass a custom `artifact` to `createWorkerProfileRuntime` and use `resolve` or
+`baseUrl` to locate it. Declared hashes, protocol, ABI, and build family values are
+checked when supplied. The loaded runtime also performs the protocol handshake.
+
+Generated Profile method types describe official Profiles. For a custom kernel,
+read `runtime.request("capabilities", {})` and select operations from that result.
 
 ## Construction and modeling
 
@@ -50,7 +153,7 @@ Construction and modeling methods cover:
 
 N-side filling uses C0 boundaries by default and accepts optional G1/G2 support-face constraints. Wire-trimmed faces preserve arbitrary outer and hole wires on an existing surface.
 
-Method option types in `dist/client.d.ts` are the normative TypeScript signatures; operation names and history levels come from `protocol/operations.json`.
+Method signatures are exported through the package declarations; operation names and history levels come from `protocol/operations.json`.
 
 ### Fillet and chamfer options
 
@@ -179,50 +282,8 @@ See [Exchange formats](#exchange-formats) and the [protocol specification](proto
 
 ## Parametric CAD
 
-### Feature graph and serialization
-
-`ParametricModel` adds a serializable feature layer over any `BaseClient`:
-
-- expressions support named parameters and arithmetic without `eval`;
-- feature dependencies are topologically ordered, and cycles are rejected;
-- `recompute()` builds in a fresh scope and publishes results atomically;
-- concurrent recomputes and disposal are serialized;
-- serialized output uses `schemaVersion: 1`; `fromJSON()` migrates the original unversioned representation and rejects unknown future versions; and
-- features can be marked `suppressed`; `getFeatureDiagnostics()` reports `ok`, `suppressed`, or `failed` for the last recompute.
-
-### Persistent subshape references
-
-Optional serializable `subshapeReferences` name a feature face or edge:
-
-- `initialIndex` captures a persistent signature on the first successful recompute. Later recomputes ignore that index and uniquely match the geometry family plus parent-normalized subshape bounds.
-- `source: "id"` follows an earlier reference through the unique feature-history path to the target feature. Booleans, cylindrical holes, defeaturing, extrusion, revolution, loft, pipe and pipe-shell sweeps, fillet, chamfer, sewing, shape repair, same-domain unification, and transforms contribute their available OCCT histories automatically.
-- Pipe-shell auxiliary-spine topology is explicitly unmapped because OCCT does not expose its history. Deleted or unmapped sources become `missing`; one-to-many mappings become `ambiguous`.
-- `disambiguation: "initialIndex"` selects by the original zero-based topology order when a symmetric equal-signature candidate set is intentional. Strict ambiguity remains the default.
-- `allowGeometryReplacement: true` permits a deliberate curve- or surface-family replacement when the normalized boundary remains unique. Without this opt-in, a family change remains `missing`.
-- Fillet, chamfer, hollow, draft, local prism/revolution, and defeature selection fields accept `{ reference: "id" }`. The resolved reference must belong to the feature input and have the required topology type.
-- A missing or ambiguous reference fails the downstream feature without publishing a partial recompute.
-- `getSubshapeReference()` returns the current scope-owned handle. `getSubshapeReferenceDiagnostics()` reports `resolved`, `missing`, or `ambiguous` plus candidate indices. `resolvePersistentSubshape(source, historyChain)` remains available for explicit history composition.
-
-Signature matching is stable for dimension and uniform topology changes that preserve normalized placement. It is not a universal B-Rep naming algorithm for operations without OCCT history; initial-index disambiguation assumes stable topology order, and geometry replacement requires unique bounds.
-
-### Feature definitions and assemblies
-
-- Primitive feature definitions include box, cylinder, sphere, cone, torus, and wedge. Profile features include polygon and face.
-- Modeling features include extrusion, revolution, loft, pipe and pipe-shell sweeps, fillet, chamfer, hollow, offsets, draft, local prism, cylindrical holes, defeaturing, translation, rotation, scale, mirror, general affine transforms, and boolean cut/fuse/common.
-- An optional serializable `document` defines indexed part and assembly nodes. Repeated part nodes reference one feature as component instances and carry parameter-driven transforms, product names, RGBA colors, layers, visibility, physical and PBR materials, and validation properties.
-- After `recompute()`, `toSTEPDocumentDefinition()` resolves feature IDs and transform expressions into the document definition accepted by `exportSTEPDocument()` and `exportXCAF()`.
-
-### Freeform geometry and sketches
-
-Parametric `bezierCurve`, `bsplineCurve`, `bezierSurface`, and `bsplineSurface` features serialize freeform control geometry and resolve expressions in every pole coordinate. Rational weights, BSpline degrees, knots, multiplicities, periodic flags, and construction tolerances are supported where the corresponding `ShapeScope` constructor supports them.
-
-- `solveSketch()` accepts serializable 2D line, circle, arc, and BSpline entities. Geometric constraints are `coincident`, `fixed`, `horizontal`, `vertical`, `parallel`, `perpendicular`, `tangent`, `concentric`, `symmetry`, `equalLength`, and `equalRadius`; dimensional constraints are `distance`, `length`, and `radius`.
-- Results include convergence, residual, iterations, degrees of freedom, and per-constraint residual diagnostics.
-- Tangency applies to line, circle, and arc pairs. BSpline endpoints can participate in point-reference constraints, but BSpline tangency is outside this bounded solver. Unknown constraints and unsupported entity combinations are rejected.
-- Construction entities participate in solving but are omitted from output. A parametric `sketch` resolves dimensional expressions and places the result on an arbitrary 3D plane.
-- Without `profiles`, a sketch publishes one wire. Ordered profiles publish a compound and stable `sketchId.profileId` wire references suitable for `face.outer` and `face.holes`.
-
-The parametric feature graph also supports sewing, shape repair, same-domain unification, section, and split operations.
+See [Parametric modeling](parametric.md) for runnable examples, recomputation,
+sketches, persistent face/edge references, assemblies, and their limits.
 
 ## Shape upgrade
 
@@ -251,61 +312,34 @@ Divide and conversion modes accept precision bounds, surface segmentation, and t
 
 ## Exchange formats
 
-All exchange methods use memory streams.
-
-### STEP and IGES shape exchange
-
-- STEP and IGES accept `mm`, `cm`, `m`, `inch`, or `foot` as the model unit.
-- STEP shape and document export accepts `schema: "AP203" | "AP214" | "AP242"`; the default is `AP242`. Export uses the caller's timestamp or the protocol default instead of reading the clock.
-- `exportSTEP()` and `exportIGES()` accept one shape or an array of independent roots. Import returns `{ shape, shapes, rootCount }`: `shape` is OCCT's combined result, and `shapes` contains one scope-owned handle per transferred root.
-- Shape-only IGES accepts `mode: "faces"` (the default) or `mode: "brep"`.
-- `Matrix12` is the public transform type and uses the protocol's row-major 3x4 affine layout.
-
-### XCAF documents
-
-- `exportSTEPDocument()` and `ShapeScope.importSTEPDocument()` round-trip an indexed part/assembly tree. Nodes can carry local transforms, names, RGBA colors, layers, visibility, physical material metadata, validation properties, and scope-owned shapes.
-- Material density must be non-negative. Omitted density metadata uses `kg/m^3` and `mass density`. Native XCAF retains every material field. STEP retains material name, description, density, and density name, but can omit `densityValueType`; it represents PBR visual material through presentation color only.
-- Native `exportXCAF()` and `importXCAF()` preserve the complete public PBR field set in binary and Worker-generated XML. XCAF binary is required for node RGBA colors, subshape RGBA styles, colored SHUO paths, and third-party XmlXCAF input; XML export rejects those fields instead of silently reducing their color data.
-- `subshapeStyles` selects a zero-based `face` or `edge` index using the same ordering as `getSubShape()`. Face styles map to XCAF surface colors, and edge styles map to curve colors. These are definition-level styles; per-occurrence overrides for repeated STEP instances require SHUO.
-- Native XCAF `views` preserve named camera projection, directions, zoom/window, optional view-volume clipping, associated node indices, and clipping-plane labels with origin, normal, and capping state.
-- Native XCAF `shuo` preserves component paths as node-index sequences from upper usage to next usage. Optional per-occurrence RGBA `color` requires binary persistence.
-- Dimensions, datums, and geometric tolerances can include `presentation: { shape, name? }`. Import returns the annotation topology as a scope-owned `ShapeHandle`.
-- Datum records preserve name, description, identification, optional semantic name, and the referenced part node. Geometric-tolerance records preserve type, value, optional value type, semantic name, linked `datumIndices`, `materialRequirement`, `zoneModifier`/`zoneModifierValue`, all public OCCT `modifiers`, and `maxValueModifier`.
-- STEP transfer rejects links that it cannot preserve, and a STEP document containing GDT must have exactly one root. This API is a bounded metadata surface, not a general XCAF authoring API; the XML boundary is defined in the [protocol specification](protocol.md).
-- `exportIGESDocument()` and `ShapeScope.importIGESDocument()` preserve rooted hierarchy, names, RGBA colors, layers, and occurrence transforms through the OCCT IGESCAF bridge. IGES document export rejects `gdt`, `datums`, `geometricTolerances`, `views`, and `shuo` because the format path cannot preserve them.
-
-### STL, OBJ, PLY, and VRML
-
-- `ShapeScope.importSTL(data)` returns a shape by default. With `{ includeMesh: true }`, it also returns indexed geometry, duplicated per-facet normals, and the ASCII `solidName` or exact binary 80-byte `binaryHeader`. `exportSTL()` accepts matching metadata and `encoding: "binary" | "ascii"`; shape export also accepts `relative`. STL does not preserve vertex sharing, UVs, materials, or hierarchy, and exported facet normals follow triangle winding.
-- `ShapeScope.importOBJ(data)` returns a shape by default. With `{ includeDocument: true, resources }`, it also returns indexed geometry, corner normals and UVs, object/group/material/smoothing ranges, material-library references, and parsed MTL data. `exportOBJ(mesh, { materialLibrary })` returns OBJ data plus URI-to-`ArrayBuffer` companion resources. The shape-only overload remains available.
-- `importPLY()` and `exportPLY()` support PLY 1.0 ASCII and both binary byte orders. The shape path retains vertex normals and common UV properties; `{ includeMesh: true }` also returns indexed geometry, u8 RGBA vertex colors, and ordered `comments`/`objectInfo`. Mesh export rejects invalid indices and degenerate triangles.
-- `importVRML()` and `exportVRML()` support VRML 1/2. `{ includeMesh: true }` returns indexed geometry, normals, optional UVs, and opaque u8 RGBA colors. VRML stores RGB only, so mesh export rejects non-opaque alpha.
-
-### glTF and GLB
-
-- `importGLTF()` auto-detects glTF 2.0 JSON and GLB. It preserves float or normalized integer `NORMAL` and `TEXCOORD_0` data and resolves sparse accessors for positions, normals, UVs, indices, and morph targets.
-- `{ includeDocument: true, resources }` preserves the source document, resolves buffers and images by exact URI, and returns active-scene mesh buffers plus primitive-instance ranges. `shape` is optional for a valid document without triangles. The document remains in glTF Y-up coordinates; returned mesh buffers and shapes use platform Z-up coordinates.
-- `exportGLTF()` returns GLB by default. With `format: "gltf"`, shape export returns glTF JSON with an embedded buffer; tessellation export includes positions, normals, and UVs. The mesh-document overload accepts the imported `document`, resolved `buffers`, and `resources`; resolved source buffers are authoritative, and evaluated Z-up arrays are not re-encoded.
-- JSON export preserves external buffer URIs as companion resources and regenerates data URIs. GLB export combines buffers into its BIN chunk and returns external images as companion resources. Standard scene nodes, instances, materials, textures, animations, skins, cameras, extensions, and extras remain in the source document.
-- `animationIndex` and `animationTime` must be supplied together. Translation, rotation, scale, and weight channels support `STEP`, `LINEAR`, and `CUBICSPLINE`; out-of-range times clamp to an endpoint. Sampling validates references, layouts, counts, target paths, interpolation modes, and finite values before evaluation.
-- Explicit `morphWeights` must match every imported primitive's target count and override sampled node weights, then static node weights, then mesh weights. Morph accessors can be sparse.
-- Skinning supports four influences through `JOINTS_0`, `WEIGHTS_0`, joint world transforms, and optional inverse bind matrices. Joints can use unsigned-byte or unsigned-short components; weights can use float or normalized unsigned-byte/unsigned-short components. Imported normals are transformed with the skinned geometry.
-- Sampling does not mutate the returned source `document`.
-- The TypeScript import boundary decodes `KHR_draco_mesh_compression` and `EXT_meshopt_compression` with the pinned Draco and meshoptimizer runtimes before kernel import. Document import retains the original compressed JSON and buffers for round-trip export.
-
-### BREP and format probing
-
-- BREP is cache data bound to the exact running WASM identity. Store that identity with the bytes and reject mismatches before `importBREP()`; the standalone, isolated, and shared identity rules are defined by the [protocol specification](protocol.md#exchange-and-cache).
-- `probeFormat()` recognizes BREP, STEP, IGES, STL, OBJ, PLY, glTF/GLB, VRML, and native XCAF binary/XML. It reports text or binary encoding and whether STEP assembly or presentation metadata is present.
+See [File exchange](exchange.md) for import/export examples, document metadata,
+buffers, companion resources, and format-specific limits.
 
 ## Errors, cancellation, and limits
 
-- Errors are `KernelError` instances with a stable `code`; `details` is optional.
-- A `KernelFailure` for a parsed operation includes `details.operation`. STEP, XCAF, IGES, STL, OBJ, PLY, glTF, VRML, and BREP failures also include the stable lowercase format in `details.format`.
-- Malformed protocol frames and runtime failures can omit `details`.
-- The low-level `request()` method accepts either a numeric timeout or `{ timeoutMs, signal, onProgress }`. The progress callback receives `{ operation, fraction }`, where `fraction` ranges from 0 to 1.
-- Tessellation, edge tessellation, VRML, STL, OBJ, PLY, glTF, and STEP/IGES shape or XCAF document transfer connect progress to OCCT's `Message_ProgressIndicator`.
-- Mesh exchange checks `AbortSignal` through a shared `WorkerClient` flag while parsing, serializing, and copying output buffers. OCCT-backed operations stop at their next progress checkpoint and keep the Worker and its handles alive.
-- Aborting a queued request removes only that request. Other active synchronous Worker operations use hard cancellation: the client terminates and rebuilds the Worker, rejects the old queue, and expires prior handles. A timeout uses the same recovery path.
+Kernel operation failures are `KernelError` instances with a stable `code`.
+Loading failures, TypeScript argument errors, engine state errors, and cancellation
+reasons can use other error types. Do not assume every rejection is a `KernelError`.
 
-`DirectClient` calls are synchronous and do not promise hard timeout recovery. For untrusted CAD input, use `WorkerClient` so a timeout or non-cooperative cancellation can rebuild the Worker and expire its handles.
+Parsed operation failures normally include `details.operation`; exchange failures
+also include `details.format`. Malformed frames and runtime errors may omit details.
+
+Low-level requests accept a numeric timeout or `{ timeoutMs, signal, onProgress }`.
+Progress callbacks receive `{ operation, fraction }`, with a fraction from 0 to 1.
+
+| Event | WorkerClient behavior |
+| --- | --- |
+| Abort while queued | Remove only that request. |
+| Abort an operation with cooperative support and shared buffers available | Set a cancellation flag and wait for a checkpoint; retain the Worker and existing handles. |
+| Abort another active operation, or run without shared buffers | Terminate and rebuild the Worker, reject the old queue, and invalidate its handles. |
+| Active request times out | Terminate and rebuild the Worker, reject the old queue, and invalidate its handles. |
+
+`timeoutMs` starts when a request is sent to the Worker. It excludes queue wait and
+Worker initialization. Supported cooperative operations and browser configuration are
+described in [host support](hosts.md).
+
+`DirectClient` and `SharedClient` synchronous calculations cannot be forcibly
+interrupted by a timer on the same thread. If a completed result is rejected because
+of a timeout, cancellation, or result processing failure, the transport releases
+undelivered shape results. This does not undo arbitrary side effects or recover a
+synchronous call that never returns.

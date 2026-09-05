@@ -216,29 +216,10 @@ boundary; each operation returns a new scoped shape and leaves its input unchang
 
 ## Parametric CAD
 
-The protocol exposes the serializable `ParametricModel` feature layer through the TypeScript
-client. Expressions use named arithmetic without `eval`; feature dependencies are topologically
-ordered and cycles are rejected. A recompute builds in a fresh scope and publishes atomically.
-Feature definitions support primitives, profiles, sweeps, fillets, chamfers, hollow/offset/draft,
-local features, holes, defeaturing, healing, transforms, booleans, section, and split. Bezier and
-BSpline curve/surface control geometry may contain expressions for every pole coordinate, with
-rational weights and the supported degree/knot/periodic fields.
-
-Serialized output uses `schemaVersion: 1`; unversioned input is migrated to v1 and unknown future
-versions are rejected. Features may be suppressed; diagnostics report `ok`, `suppressed`, or
-`failed`, and a failed dependency prevents publication of a partial recompute. Face and edge
-references persist geometry-family and parent-normalized-bound signatures. References may follow
-an upstream `source: "id"` through the unique feature-history path; deleted, unmapped, and
-one-to-many results are reported as `missing` or `ambiguous`. Strict matching is the default,
-with explicit `disambiguation: "initialIndex"` and `allowGeometryReplacement` opt-ins for the
-documented cases.
-
-`solveSketch` accepts serializable 2D line, circle, arc, and BSpline entities, construction
-geometry, geometric and dimensional constraints, and an arbitrary 3D sketch plane. It returns
-convergence, residual, iteration, degree-of-freedom, and per-constraint diagnostics. BSpline
-endpoints can participate in point-reference constraints; BSpline tangency is outside the bounded
-v1 solver. Without profiles a sketch result is one wire; ordered profiles produce a compound and
-stable `sketchId.profileId` wire references suitable for face outer and hole inputs.
+`ParametricModel` and `solveSketch` run in the TypeScript layer. Clients turn modeling
+steps into existing protocol operations; WASM does not accept an entire parametric
+model or sketch solver definition as a request. See [Parametric modeling](parametric.md)
+for serialization, recomputation, and reference behavior.
 
 ## Exchange, cache, and errors
 

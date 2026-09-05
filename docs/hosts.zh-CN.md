@@ -1,96 +1,148 @@
 # 宿主支持
 
-[English reference / 英文规范](hosts.md)
+[English](hosts.md) | [文档导航](README.zh-CN.md)
 
-运行时组成、Profile 边界、形状所有权和内存术语由[运行时架构](architecture.zh-CN.md)定义。
-本页负责宿主支持范围和集成要求。
+完整浏览器示例见[快速开始](getting-started.zh-CN.md#浏览器-worker)。
+本文说明宿主适配、取消操作、部署和 Wasmtime。
 
-## 已验证宿主
+## 已测试环境
 
-发布产物 `wasm/occt-worker.wasm` 已在 Node.js、Node `worker_threads` 以及
-Chromium、Firefox 和 WebKit Web Worker 中验证。这些宿主使用同一个 SHA-256 产物，
-每个实例只调用一次 `_initialize`。必需的导入和导出面冻结在
-`protocol/wasm-surface.json` 中，`scripts/verify-wasm.mjs` 会拒绝任何漂移。
+| 环境 | 覆盖范围 |
+| --- | --- |
+| Node.js 20+ | 直接客户端和 Worker 行为；CI 在 Windows 上使用 Node 22。 |
+| 桌面 Chromium、Firefox、WebKit | Worker 接入、故障恢复、产物加载和重复资源清理。 |
+| 打包后的 npm 包 | Node.js 和 Chromium 消费者测试。 |
+| Wasmtime | 转换后的产物和代表性协议操作。 |
 
-浏览器矩阵使用桌面 Playwright 引擎，不代表 iOS Safari、Android WebView 或移动端
-内存上限已经认证；发布说明若要声明真机结果，必须单独列出对应结果。
+浏览器版本通过 [package.json](../package.json) 中的 Playwright 固定，
+工具链和源码版本见 [protocol/artifacts.json](../protocol/artifacts.json)。
+桌面浏览器测试不能证明移动 Safari 或 Android WebView 可用，对这些环境应进行真机验证。
 
-## 版本与构建矩阵
+Node.js 和浏览器使用 `wasm/occt-worker.wasm`，Wasmtime 使用单独版本。
+所有实例都需要初始化，包内客户端会自动完成。自定义宿主调用见
+[协议](protocol.zh-CN.md#webassembly-串行消息-abi)。
 
-| 环境 | 声明或固定版本 | 覆盖范围 |
-| --- | --- | --- |
-| Node.js | `>=20`；CI 使用 Node 22 | DirectClient、WorkerClient、npm 消费者和 wasm 校验 |
-| Chromium、Firefox、WebKit | Playwright 1.62.1 安装的桌面引擎 | 浏览器 Worker 和打包 npm 消费者 smoke 测试 |
-| Wasmtime | CI 使用 47.0.3 | 独立转换产物和协议 smoke 测试 |
-| 源码构建宿主 | CI 使用 `windows-latest`；构建脚本为 PowerShell | 发布 wasm 重建和生成文件校验 |
+## Node.js worker_threads 集成
 
-npm 包运行时目标为 Node.js 20 及以上，以及上表列出的桌面浏览器 Worker 环境。
-除非发布说明另有声明，其他操作系统和浏览器版本不属于发布认证范围。在其他平台
-进行源码构建可能需要调整 PowerShell 工具链引导和构建命令。
+Node Worker 使用 `parentPort`，包内 Worker 入口需要浏览器式消息接口。
+下面两个 ES 模块完成接口适配，并复用包内的消息处理、进度、取消和缓冲区传输。
 
-## Wasmtime
+Worker 文件 `node-kernel-worker.mjs`：
 
-### 产物转换
+```js
+import { parentPort } from "node:worker_threads";
 
-Wasmtime 使用独立的 `wasm/occt-worker.wasmtime.wasm`。Emscripten 4.0.23 在 `-fwasm-exceptions` 下生成 Phase 3 WebAssembly 异常处理编码；当前 Wasmtime 会对此报错：`legacy_exceptions feature required for try instruction`。
+globalThis.self = {
+  addEventListener(type, listener) {
+    if (type === "message") {
+      parentPort.on("message", (data) => listener({ data }));
+    }
+  },
+  postMessage: (message, transfer) => parentPort.postMessage(message, transfer),
+};
 
-`npm run build:wasm:wasmtime` 使用 Binaryen 把已构建模块转换为标准 `try_table`/`exnref` 编码，同时保留 C++ 异常行为。该命令不会覆盖 `wasm/occt-worker.wasm`，因为 Node.js 和受支持浏览器尚未全部接受这种异常引用形式。
+await import("occt-worker/worker");
+```
 
-### 验证与嵌入
+同目录中的应用文件 `node-kernel.mjs`：
 
-运行 `npm run test:wasmtime -- -WasmtimePath /path/to/wasmtime` 可验证备用产物。测试预加载确定性的 `env` 替代实现，由 Wasmtime 提供 WASI Preview 1，并通过 `k_handle` 覆盖作用域、基元、布尔建模、包围盒、三角化、结构化错误和资源释放。
+```js
+import { readFile } from "node:fs/promises";
+import { Worker } from "node:worker_threads";
+import { WorkerClient } from "occt-worker";
 
-CI 和发布流程使用 `scripts/bootstrap-wasmtime.ps1` 安装固定的 Wasmtime 版本，重建转换产物，运行冒烟测试，并发布带校验和的文件。发布证据记录在 `docs/wasmtime-build.json`。
+const createWorker = () => {
+  const worker = new Worker(new URL("./node-kernel-worker.mjs", import.meta.url));
+  return {
+    postMessage: (message, transfer) => worker.postMessage(message, transfer),
+    addEventListener(type, listener) {
+      if (type === "message") worker.on("message", (data) => listener({ data }));
+      else worker.on("error", (error) => listener({ error, message: error.message }));
+    },
+    terminate: () => { void worker.terminate(); },
+  };
+};
 
-嵌入方必须提供 `protocol/wasm-surface.json` 中固定的导入，只调用一次 `_initialize`，再使用与浏览器和 Node.js 宿主相同的消息 ABI。
+const file = await readFile(new URL(import.meta.resolve("occt-worker/wasm")));
+const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+const kernel = await WorkerClient.create(createWorker, bytes);
 
-### 确定性导入
+try {
+  const scope = await kernel.beginScope();
+  try {
+    const box = await scope.makeBox([2, 3, 4]);
+    console.log(await kernel.massProps(box));
+  } finally {
+    await scope.end();
+  }
+} finally {
+  kernel.close();
+}
+```
 
-允许使用的 WASI `fd_*`、环境和时钟导入不会向协议暴露文件系统或实际时钟。`DirectClient` 提供确定性替代实现：写入会被丢弃但仍报告已消费的字节数，读取和环境枚举为空，时钟值从固定纪元开始递增。
+安装包后运行 `node node-kernel.mjs`，盒体体积为 24。
+创建函数每次都返回新的 Worker，因此 `WorkerClient` 能在超时或运行时故障后替换它。
 
-非 WASI 的 `env` 导入是 Emscripten/OCCT 运行时钩子，由浏览器和 Node.js 适配器实现。`occt_worker_progress` 与 `occt_worker_cancelled` 将受支持的 OCCT 算法连接到宿主进度和取消状态。
+## 取消操作
 
-## Worker、取消和共享内存
+请求仍在排队时，取消只移除该请求。活动请求的操作有取消检查点，
+且宿主可用 `SharedArrayBuffer` 时，可以协作停止计算，并保留 Worker 及其已有句柄。
 
-### 协作取消与硬恢复
+支持的操作包括形状和边网格化、网格格式交换、VRML，以及 STEP/IGES 形状和 XCAF 文档传输。
+操作策略来自 [protocol/modules.json](../protocol/modules.json)。
+取消会在检查点被观察到，不保证立即返回。
 
-`WorkerClient.request()` 支持 `{ signal, onProgress }`。排队中的调用会被直接移除而不影响当前活动 Worker。
+其他活动操作或没有共享缓冲区时，取消会终止并重建 Worker。
+活动请求超时也会重建 Worker，使旧句柄和旧队列失效。
+超时从发送请求时开始计时，不包含队列等待和初始化。
 
-- **协作取消：** 形状与边三角化、VRML 与网格（STL/OBJ/PLY/glTF）交换，以及 STEP/IGES 的形状和文档导入导出使用 `SharedArrayBuffer` 进行协作取消。OCCT 确认取消后，Worker、形状句柄和后续排队请求仍然有效。网格交换会在解析、序列化和复制输出缓冲区时检查取消标志。
-- **硬恢复：** 其他正在执行的同步调用，或在不支持 `SharedArrayBuffer` 的宿主中，取消会触发硬恢复：终止并重建 Worker，此前创建的所有旧句柄及排队调用均会失效。
+## SharedArrayBuffer 与跨源隔离
 
-### SharedArrayBuffer 与跨源隔离
+普通输入缓冲区会被转移给 Worker，随后与调用方分离。
+共享输入仍可由两边访问，因此应用在请求使用期间不能修改它。
 
-批量数据的二进制导入接受 `SharedArrayBuffer`；与普通 `ArrayBuffer` 不同，共享输入跨 Worker 边界时不会被 transfer 或 detach。
+`requestShared()` 把每份输出从 WASM 内存复制到 `SharedArrayBuffer`。
+该宿主缓冲区跨 Worker 传递时无需转移或克隆，但从 WASM 内存取出数据时仍有一次复制。
 
-`WorkerClient.requestShared(op, args, options)` 会为低层协议结果中的每个输出缓冲区描述符分配一个 `SharedArrayBuffer`，再从 WebAssembly 线性内存复制数据。共享缓冲区跨 Worker 边界时不会被克隆或分离，但该路径仍会向宿主内存复制一次。
-
-浏览器使用批量共享缓冲和协作取消都需要配置跨源隔离响应头：
+浏览器共享缓冲区和协作取消需要安全上下文及跨源隔离，localhost 可视为安全上下文。
+常用响应头为：
 
 ```http
 Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-### Node.js `worker_threads` 集成
+在页面中检查 `crossOriginIsolated`。配置后，跨源脚本、Worker 和其他资源还需要适当的
+CORS 或资源策略响应头。普通 Worker 请求不要求共享缓冲区。
 
-`WorkerClient` 依赖与浏览器 Web Worker 兼容的 `WorkerLike` 接口。在 Node.js `worker_threads` 中承载 `occt-worker` 时，宿主适配器需实现以下接口：
+## 产物部署与缓存
 
-```ts
-export interface WorkerLike {
-  postMessage(message: unknown, transfer?: Transferable[]): void;
-  addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
-  addEventListener(type: "error", listener: (event: ErrorEvent) => void): void;
-  terminate(): void;
-}
-```
+JavaScript、WASM 和产物清单应来自同一次构建。
+模块使用 JavaScript MIME 类型，WASM 使用 `application/wasm`。
+文件不存在时应返回 HTTP 错误，避免返回应用的 HTML 兜底页面。
 
-### 进程隔离与移动端限制
+默认的独立 Profile 加载器使用浏览器 Cache API 缓存已经验证的字节。
+每次命中后核验 SHA-256，损坏时重新下载。共享 Main/Side 和自定义加载器采用不同路径，
+见[加载与校验](architecture.zh-CN.md#加载与校验)。
 
-Dedicated Worker 隔离允许主页面捕获并处理 JavaScript 可见的软失败（例如 `abort()` 和 `RangeError`）。但它不能隔离操作系统级的进程内存强杀：例如在 iOS WebKit 中，Worker 与页面运行在同一个 WebContent 进程内，Jetsam 内存压力会直接终止整个进程。
+下载更小不代表内存峰值会按同样比例下降。Worker 可能与页面共用操作系统进程，
+内存压力可能同时终止两者。`ArtifactLoadAttemptTracker` 能在刷新后报告上次加载未完成，
+不能确定失败原因。测量方法见[设备测试](../tests/device/README.md)。
 
-`ArtifactLoadAttemptTracker` 为完整 profile 加载提供启发式状态跟踪。将它作为 `loadAttempt` 传给 `createWorkerProfileRuntime` 后，加载流程会记录 `fetching`、`compiling`、`instantiating` 和 `ready`。应用重新载入后可通过 `unfinished()` 检测上次加载是否未完成。
+## Wasmtime
 
-### 浏览器中的产物缓存
+使用 `occt-worker/wasm/wasmtime`，它指向 `wasm/occt-worker.wasmtime.wasm`。
+主产物使用固定 Emscripten 工具链生成的异常编码；
+Wasmtime 构建通过 Binaryen 转换成所固定 Wasmtime 版本支持的异常引用编码。
 
-在浏览器环境下，默认 isolated Profile loader 会通过 Cache API 将带声明 SHA-256 的正式 artifact 缓存为原始 WASM 字节。缓存键包含 artifact 名称和哈希；每次命中仍会重新校验哈希，失效字节会被清理并重新下载。自定义 `loadArtifact` 回调和 shared Main/Side loader 不使用该缓存。编译后的 `WebAssembly.Module` 对象不会被持久化。
+转换和验证命令见[构建指南](building.zh-CN.md)。
+[wasmtime-build.json](wasmtime-build.json)记录测试版本、哈希和覆盖操作。
+冒烟测试包括初始化、作用域、基元、布尔、包围盒、网格化、结构化错误和清理。
+
+自定义宿主需要提供 [wasm-surface.json](../protocol/wasm-surface.json) 中列出的导入，
+完成一次初始化，再遵循[消息 ABI](protocol.zh-CN.md#webassembly-串行消息-abi)。
+仓库的 [Wasmtime 导入实现](../tests/wasmtime/env-stubs.wat)可供嵌入时参考。
+
+`DirectClient` 为时钟、环境和文件描述符提供确定性的导入实现：
+写入被丢弃但报告已消费字节数，读取和环境枚举为空，时间从固定值递增。
+`occt_worker_progress` 和 `occt_worker_cancelled` 则把支持的算法连接到宿主进度和取消状态。
