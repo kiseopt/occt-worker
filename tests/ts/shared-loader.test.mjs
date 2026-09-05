@@ -51,10 +51,12 @@ test("shared loader deduplicates concurrent side loads and survives failures", a
 
   // Concurrent first loads share one in-flight promise.
   const spike = { name: "dylink-side", url: "dylink-side.wasm" };
-  await Promise.all([
+  const pending = [
     loader.ensureSide(spike, "spike-dylink-v1"),
     loader.ensureSide(spike, "spike-dylink-v1"),
-  ]);
+  ];
+  assert.deepEqual(loader.loadedSides, [], "in-flight reservations are not loaded sides");
+  await Promise.all(pending);
   assert.deepEqual(loader.loadedSides, ["dylink-side"]);
   assert.equal(loadCalls, 2, "one failed load and one deduplicated successful load");
   await assert.rejects(

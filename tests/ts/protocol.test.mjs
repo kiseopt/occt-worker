@@ -15,6 +15,54 @@ import {
 
 const wasm = await readFile(new URL("../../wasm/occt-worker.wasm", import.meta.url));
 
+test("late timeouts discard created shapes including nested batch results", async (t) => {
+  const client = await DirectClient.create(wasm);
+  const scope = await client.beginScope();
+  const original = await scope.makeBox([2, 3, 4]);
+  let now = 0;
+  t.mock.method(Date, "now", () => now);
+  try {
+    for (const [op, args] of [
+      ["makeSphere", { radius: 5 }],
+      ["batch", { ops: [
+        { op: "makeBox", args: { size: [1, 1, 1] } },
+        { op: "batch", args: { ops: [{ op: "makeBox", args: { size: [2, 2, 2] } }] } },
+      ] }],
+    ]) {
+      await assert.rejects(client.requestUnsafe(op, { ...args, scopeId: scope.scopeId }, {
+        timeoutMs: 10,
+        onProgress: ({ fraction }) => { if (fraction === 0) now += 20; },
+      }), { name: "TimeoutError" });
+      assert.equal((await client.stats()).liveShapeHandles, 1);
+      assert.deepEqual((await client.bbox(original)).max.map(Math.round), [2, 3, 4]);
+    }
+  } finally {
+    await scope.end();
+  }
+});
+
+test("aborting or throwing from the final progress callback discards shape results", async () => {
+  const client = await DirectClient.create(wasm);
+  const scope = await client.beginScope();
+  try {
+    for (const abort of [false, true]) {
+      const controller = new AbortController();
+      const failure = new Error("result discarded");
+      await assert.rejects(client.requestUnsafe("makeBox", { scopeId: scope.scopeId, size: [1, 1, 1] }, {
+        signal: controller.signal,
+        onProgress: ({ fraction }) => {
+          if (fraction !== 1) return;
+          if (abort) controller.abort(failure);
+          else throw failure;
+        },
+      }), (error) => error === failure);
+      assert.equal((await client.stats()).liveShapeHandles, 0);
+    }
+  } finally {
+    await scope.end();
+  }
+});
+
 test("output buffer materialization releases remaining descriptors after failure", () => {
   const released = [];
   assert.throws(

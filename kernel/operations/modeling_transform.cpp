@@ -114,7 +114,8 @@ json h_transform(KernelOperationContext& theContext, const json& theArgs)
 json h_batchTransformCopy(KernelOperationContext& theContext, const json& theArgs)
 {
       const std::uint32_t aScope = requiredU32(theArgs, "scopeId");
-      const TopoDS_Shape& aShape = theContext.arena().get(requiredU32(theArgs, "shape"));
+      // Adding copies may reallocate the arena's slot vector.
+      const TopoDS_Shape aShape = theContext.arena().get(requiredU32(theArgs, "shape"));
       const std::uint32_t aCount = requiredU32(theArgs, "count");
       if (aCount == 0) throw KernelFailure(ErrorCode::InvalidArgs, "batchTransformCopy count must be positive");
       const std::string aMode = theArgs.value("mode", "linear");

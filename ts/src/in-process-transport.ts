@@ -1,5 +1,5 @@
-import type { OperationName } from "./generated.js";
-import { mapProtocolValue, materializeProtocolBuffers, type ProtocolBufferDescriptor } from "./protocol-codec.js";
+import { OPERATION_RESULT_HANDLE_PATHS, type OperationName } from "./generated.js";
+import { mapProtocolValue, mapShapeHandles, materializeProtocolBuffers, type ProtocolBufferDescriptor } from "./protocol-codec.js";
 import {
   TimeoutError,
   type BinaryBuffer,
@@ -76,14 +76,18 @@ export class InProcessTransport {
     this.#operation = operation;
     this.#options = options;
     this.#deadline = options.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs;
+    let rawResult: unknown;
     try {
       this.reportProgress(0);
       const encoded = mapProtocolValue(args, prepareInput) as Record<string, unknown>;
-      const result = this.#materialize(this.call(operation, encoded), options.outputBuffers === "shared");
+      rawResult = this.call(operation, encoded);
+      const result = this.#materialize(rawResult, options.outputBuffers === "shared");
       this.#throwIfCancelled(options);
       this.reportProgress(1);
+      this.#throwIfCancelled(options);
       return result as T;
     } catch (error) {
+      this.#discardResult(operation, args, rawResult);
       this.#throwIfCancelled(options);
       throw error;
     } finally {
@@ -114,6 +118,39 @@ export class InProcessTransport {
       this.#raiseKernelError(response.error ?? { code: "KernelError", message: "kernel request failed" });
     }
     return response.result;
+  }
+
+  #discardResult(
+    operation: OperationName,
+    args: Record<string, unknown>,
+    result: unknown,
+    released = new Set<number>(),
+  ): void {
+    if (result === null || typeof result !== "object") return;
+    const value = result as Record<string, unknown>;
+    const cleanup = (op: OperationName, cleanupArgs: Record<string, unknown>): void => {
+      try {
+        this.call(op, cleanupArgs);
+      } catch {
+        // Preserve the request failure and keep cleaning up independent results.
+      }
+    };
+    if (operation === "beginScope" && typeof value.scopeId === "number") {
+      cleanup("endScope", { scopeId: value.scopeId });
+    }
+    if (operation === "batch" && Array.isArray(args.ops) && Array.isArray(value.results)) {
+      for (let index = 0; index < value.results.length; ++index) {
+        const item = args.ops[index] as { op: OperationName; args?: Record<string, unknown> };
+        this.#discardResult(item.op, item.args ?? {}, value.results[index], released);
+      }
+    }
+    mapShapeHandles(value, OPERATION_RESULT_HANDLE_PATHS[operation], (shape) => {
+      if (!released.has(shape)) {
+        released.add(shape);
+        cleanup("release", { shape });
+      }
+      return shape;
+    });
   }
 
   #materialize(value: unknown, shared: boolean): unknown {

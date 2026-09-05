@@ -128,6 +128,8 @@ export class SharedClient extends BaseClient {
     if (this.#closed) throw new Error("SharedClient closed");
     if (this.#capabilityError !== undefined) throw this.#capabilityError;
     await this.#ensureSides(operation, args);
+    if (this.#closed) throw new Error("SharedClient closed");
+    if (this.#capabilityError !== undefined) throw this.#capabilityError;
     return this.#transport.request<T>(operation, args, options);
   }
 

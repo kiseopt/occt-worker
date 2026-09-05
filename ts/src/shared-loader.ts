@@ -64,6 +64,7 @@ interface LoadedSideState {
   promise: Promise<void>;
   url: string;
   expectedBuildFamily: string;
+  loaded: boolean;
 }
 
 export interface SharedLoaderHost {
@@ -92,7 +93,7 @@ export class SharedKernelLoader {
   }
 
   get loadedSides(): string[] {
-    return [...this.#sides.keys()];
+    return [...this.#sides].filter(([, state]) => state.loaded).map(([name]) => name);
   }
 
   get module(): SharedMainModule {
@@ -161,6 +162,7 @@ export class SharedKernelLoader {
       promise: Promise.resolve(),
       url: side.url,
       expectedBuildFamily,
+      loaded: false,
     };
     this.#sides.set(side.name, state);
     const load = async (): Promise<void> => {
@@ -193,6 +195,7 @@ export class SharedKernelLoader {
       if (module._occt_host_plugin_error() !== 0 || module._occt_host_plugin_count() !== registrationCount + registrationCountExpected) {
         throw new SharedKernelLoadError(`side '${side.name}' descriptor registration failed`, "RegistrationFailed", side.name);
       }
+      state.loaded = true;
     };
     const scheduled = this.#sideLoadTail.then(load);
     this.#sideLoadTail = scheduled.catch(() => undefined);

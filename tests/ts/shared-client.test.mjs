@@ -174,6 +174,34 @@ test("shared client reports missing and extra registered side operations", async
   }
 });
 
+test("shared client remains usable after concurrent first loads of different sides", async () => {
+  const client = await SharedClient.create({
+    baseUrl: new URL("../../artifacts/", import.meta.url),
+    importFactory: async (url) => (await import(url)).default,
+  });
+  try {
+    const scope = await client.beginScope();
+    const box = await scope.makeBox([2, 3, 4]);
+    const [bounds, mesh] = await Promise.all([client.bbox(box), client.tessellate(box)]);
+    assert.deepEqual(bounds.max.map(Math.round), [2, 3, 4]);
+    assert.ok(mesh.indices.length > 0);
+    await scope.end();
+    assert.equal((await client.stats()).liveShapeHandles, 0);
+  } finally {
+    client.close();
+  }
+});
+
+test("shared client does not dispatch an already queued request after close", async () => {
+  const calls = [];
+  const client = await SharedClient.create(options(fakeMain({ onHandle: ({ op }) => calls.push(op) })));
+  calls.length = 0;
+  const pending = client.stats();
+  client.close();
+  await assert.rejects(pending, /SharedClient closed/);
+  assert.deepEqual(calls, []);
+});
+
 test("shared client connects RequestOptions cancellation and progress to Main imports", async () => {
   let factoryOptions;
   const controller = new AbortController();

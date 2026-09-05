@@ -68,8 +68,8 @@
         "modeling"
       ],
       "buildFamily": "occt-worker-shared-v1",
-      "sizeBytes": 216751,
-      "sha256": "47879b67df44a99847198139a38730521904dd176cb038720c4f0594af04e841",
+      "sizeBytes": 216981,
+      "sha256": "71c7fc46c5f8bc36045b79c16eb802fa0dba8e56dfe07d9f6cf92ea628d2875d",
       "url": "https://github.com/kiseopt/occt-worker/releases/download/v1.3.2/modeling.side.wasm"
     },
     "algorithms.side.wasm": {
@@ -136,16 +136,16 @@
       "kind": "isolated-profile",
       "profile": "core-modeling",
       "buildFamily": "occt-worker-profile-v1",
-      "sizeBytes": 22232596,
-      "sha256": "dfe76614f3e0d71867bb1e47149e47770a0687a7af9a7331ebefaf5b694975d2",
+      "sizeBytes": 22233192,
+      "sha256": "d51eec447ba6adef60e9e382d8a6871405dd902feabd8e31cb69ce85f267c595",
       "url": "https://github.com/kiseopt/occt-worker/releases/download/v1.3.2/core-modeling.wasm"
     },
     "mesh.wasm": {
       "kind": "isolated-profile",
       "profile": "mesh",
       "buildFamily": "occt-worker-profile-v1",
-      "sizeBytes": 22780556,
-      "sha256": "bf4bc3bcc975133975a482299971f181b3485f3bca505912c3de0e52469eea0d",
+      "sizeBytes": 22781157,
+      "sha256": "883fa7b9792ed6a9cfb2e8b8c59a73938f6917f5ffa5b6be0f4a168918b6296a",
       "url": "https://github.com/kiseopt/occt-worker/releases/download/v1.3.2/mesh.wasm"
     },
     "exchange.wasm": {
@@ -168,8 +168,8 @@
       "kind": "isolated-profile",
       "profile": "full-profile",
       "buildFamily": "occt-worker-profile-v1",
-      "sizeBytes": 33477106,
-      "sha256": "425a1e1ba2f800a30ee22b9d88bff9382f09000c1b031b2785fac30f184b3cc0",
+      "sizeBytes": 33477758,
+      "sha256": "7c299b852ee9eb90ad26a17deb16bc913a794dd051fb6d597f3b7b7da7a4aa26",
       "url": "https://github.com/kiseopt/occt-worker/releases/download/v1.3.2/full.wasm"
     }
   }

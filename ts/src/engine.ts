@@ -51,6 +51,7 @@ export interface ProfileRuntime {
     args: Record<string, unknown>,
     options?: RequestOptions,
   ): Promise<T>;
+  /** Terminates pending work and reclaims the runtime without requiring a kernel response. */
   close?(): void | Promise<void>;
 }
 
@@ -151,6 +152,15 @@ interface ProfileState {
   runtimeEpoch: number | undefined;
   starting: Promise<ProfileRuntime> | undefined;
   epoch: number;
+}
+
+interface RuntimeEpoch {
+  runtime: ProfileRuntime;
+  epoch: number;
+}
+
+interface RuntimeScope extends RuntimeEpoch {
+  scopeId: number;
 }
 
 export class GeometryEngine {
@@ -279,9 +289,9 @@ export class GeometryEngine {
         if (firstError === undefined) firstError = error;
       };
       await Promise.all(runtimes.map(async (runtime) => {
-        await runtime.request("releaseAll", {}).catch(() => undefined);
         try {
-          await runtime.close?.();
+          if (runtime.close !== undefined) await runtime.close();
+          else await runtime.request("releaseAll", {}).catch(() => undefined);
         } catch (error) {
           recordError(error);
         }
@@ -310,13 +320,15 @@ export class GeometryEngine {
     if (!this.eligibleProfiles(operation).includes(profileId)) {
       throw new EngineError("UnsupportedCapability", `profile '${profileId}' cannot run '${operation}'`);
     }
-    const { runtime, scopeId } = await this.#openScope(profileId, options);
+    const target = await this.#openScope(profileId, options);
+    const { runtime, scopeId } = target;
     try {
+      this.#assertRuntime(profileId, target);
       const result = await runtime.request<{ shape: number }>(operation, { ...args, scopeId }, options);
-      this.#assertActive();
+      this.#assertRuntime(profileId, target);
       return this.#attachPlacement(profileId, scopeId, result.shape);
     } catch (error) {
-      await runtime.request("endScope", { scopeId }).catch(() => undefined);
+      await this.#endScope(profileId, target);
       throw error;
     }
   }
@@ -383,7 +395,7 @@ export class GeometryEngine {
       for (const [key, value] of Object.entries(args)) {
         encoded[key] = mapProtocolValue(value, encodeShape);
       }
-      let outputScope: { runtime: ProfileRuntime; scopeId: number } | undefined;
+      let outputScope: RuntimeScope | undefined;
       if (leased[0] !== undefined) encoded.scopeId = leased[0].scopeId;
       else {
         outputScope = await this.#openScope(targetProfile, options);
@@ -392,17 +404,24 @@ export class GeometryEngine {
 
       const runtime = await this.#runtimeFor(targetProfile);
       try {
+        const target = this.#captureRuntime(targetProfile, runtime);
+        if (outputScope !== undefined) this.#assertRuntime(targetProfile, outputScope);
+        for (const placement of leased) {
+          if (placement.epoch !== target.epoch || placement.state === "invalid") {
+            throw new EngineError("InvalidPlacementState", "input placement changed while preparing the request");
+          }
+        }
         const result = await runtime.request(operation, encoded, options);
-        this.#assertActive();
+        this.#assertRuntime(targetProfile, target);
         const scopeId = encoded.scopeId as number;
         const materialized = this.#materializeResult(operation, result, targetProfile, scopeId, args);
         if (outputScope !== undefined && materialized.shapeCount === 0) {
-          await runtime.request("endScope", { scopeId }).catch(() => undefined);
+          await this.#endScope(targetProfile, outputScope);
         }
         return materialized.value;
       } catch (error) {
         if (outputScope !== undefined) {
-          await runtime.request("endScope", { scopeId: outputScope.scopeId }).catch(() => undefined);
+          await this.#endScope(targetProfile, outputScope);
         }
         throw error;
       }
@@ -427,6 +446,7 @@ export class GeometryEngine {
     if (!this.#profiles.has(targetProfileId)) {
       throw new EngineError("UnsupportedCapability", `profile '${targetProfileId}' is not registered`);
     }
+    this.#profileState(targetProfileId);
     if (source.state === "transferring") {
       throw new EngineError("InvalidPlacementState", "a transfer is already in flight for this placement");
     }
@@ -443,12 +463,16 @@ export class GeometryEngine {
     const sourceEpoch = source.epoch;
     try {
       const sourceRuntime = await this.#runtimeFor(ref.profileId);
+      const sourceBinding = this.#captureRuntime(ref.profileId, sourceRuntime);
+      if (sourceBinding.epoch !== sourceEpoch || source.state !== "transferring") {
+        throw new EngineError("InvalidPlacementState", "source placement changed before transfer");
+      }
       const payload = await sourceRuntime.request<{ data: MaterializedBuffer<BinaryBuffer> }>(
         "exportBREP",
         { shape: source.handle },
         options,
       );
-      this.#assertActive();
+      this.#assertRuntime(ref.profileId, sourceBinding);
       if (source.state !== "transferring" || this.#profileState(ref.profileId).epoch !== sourceEpoch) {
         throw new EngineError("InvalidPlacementState", "source placement changed during transfer");
       }
@@ -458,28 +482,25 @@ export class GeometryEngine {
       const frame = encodeEnvelope(this.#buildFamily(ref.profileId), rawPayload);
 
       const target = await this.#openScope(targetProfileId, options);
-      const targetEpoch = this.#profileState(targetProfileId).epoch;
       try {
+        this.#assertRuntime(targetProfileId, target);
         const payloadOnly = decodeEnvelope(frame, this.#buildFamily(targetProfileId));
         const imported = await target.runtime.request<{ shape: number }>("importBREP", {
           scopeId: target.scopeId,
           data: { $inputBuffer: payloadOnly },
         }, options);
-        this.#assertActive();
-        if (this.#profileState(targetProfileId).epoch !== targetEpoch) {
-          throw new EngineError("InvalidPlacementState", "target profile changed during transfer");
-        }
+        this.#assertRuntime(targetProfileId, target);
         const placementId = `${targetProfileId}@${imported.shape}#${this.#nextPlacementId++}`;
         const placement: Placement = {
           profileId: targetProfileId,
-          epoch: this.#profileState(targetProfileId).epoch,
+          epoch: target.epoch,
           handle: imported.shape,
           scopeId: target.scopeId,
           leaseCount: 0,
           state: "live",
         };
         shape.placements.set(placementId, placement);
-        this.#retainScope(targetProfileId, target.scopeId);
+        this.#retainScope(targetProfileId, target.epoch, target.scopeId);
         return new EngineShapeRef(
           this,
           shape.id,
@@ -489,7 +510,7 @@ export class GeometryEngine {
           engineShapeProvenance,
         );
       } catch (error) {
-        await target.runtime.request("endScope", { scopeId: target.scopeId }).catch(() => undefined);
+        await this.#endScope(targetProfileId, target);
         throw error;
       }
     } finally {
@@ -598,6 +619,7 @@ export class GeometryEngine {
   }
 
   async #runtimeFor(profileId: string): Promise<ProfileRuntime> {
+    this.#assertActive();
     const state = this.#profileState(profileId);
     if (state.runtime) return state.runtime;
     if (!state.starting) {
@@ -625,10 +647,37 @@ export class GeometryEngine {
   async #openScope(
     profileId: string,
     options: RequestOptions = {},
-  ): Promise<{ runtime: ProfileRuntime; scopeId: number }> {
+  ): Promise<RuntimeScope> {
     const runtime = await this.#runtimeFor(profileId);
+    const target = this.#captureRuntime(profileId, runtime);
     const result = await runtime.request<{ scopeId: number }>("beginScope", {}, options);
-    return { runtime, scopeId: result.scopeId };
+    this.#assertRuntime(profileId, target);
+    return { ...target, scopeId: result.scopeId };
+  }
+
+  #captureRuntime(profileId: string, runtime: ProfileRuntime): RuntimeEpoch {
+    const target = { runtime, epoch: this.#profileState(profileId).epoch };
+    this.#assertRuntime(profileId, target);
+    return target;
+  }
+
+  #matchesRuntime(profileId: string, target: RuntimeEpoch): boolean {
+    if (this.#disposed) return false;
+    const state = this.#profileState(profileId);
+    return state.runtime === target.runtime && state.epoch === target.epoch;
+  }
+
+  #assertRuntime(profileId: string, target: RuntimeEpoch): void {
+    if (!this.#matchesRuntime(profileId, target)) {
+      throw new EngineError("InvalidPlacementState", `profile '${profileId}' changed during the request`);
+    }
+  }
+
+  async #endScope(profileId: string, target: RuntimeScope): Promise<void> {
+    // Scope IDs may be reused after a restart; never clean up in a new epoch.
+    if (this.#matchesRuntime(profileId, target)) {
+      await target.runtime.request("endScope", { scopeId: target.scopeId }).catch(() => undefined);
+    }
   }
 
   #logical(logicalId: number): LogicalShape {
@@ -703,7 +752,7 @@ export class GeometryEngine {
     };
     logical.placements.set(placementId, placement);
     this.#shapes.set(logical.id, logical);
-    this.#retainScope(profileId, scopeId);
+    this.#retainScope(profileId, placement.epoch, scopeId);
     return new EngineShapeRef(
       this,
       logical.id,
@@ -757,24 +806,25 @@ export class GeometryEngine {
     return { value: mapShapeHandles(value, OPERATION_RESULT_HANDLE_PATHS[operation], materialize), shapeCount };
   }
 
-  #retainScope(profileId: string, scopeId: number): void {
-    const key = `${profileId}@${scopeId}`;
+  #retainScope(profileId: string, epoch: number, scopeId: number): void {
+    const key = `${profileId}@${epoch}:${scopeId}`;
     this.#scopeRefs.set(key, (this.#scopeRefs.get(key) ?? 0) + 1);
   }
 
   async #releasePlacement(shape: LogicalShape, key: string, placement: Placement): Promise<void> {
     const state = this.#profileState(placement.profileId);
-    if (placement.epoch === state.epoch && state.runtime !== undefined) {
-      await state.runtime.request("release", { shape: placement.handle });
+    const target = state.runtime === undefined ? undefined : {
+      runtime: state.runtime, epoch: placement.epoch, scopeId: placement.scopeId,
+    };
+    if (target !== undefined && this.#matchesRuntime(placement.profileId, target)) {
+      await target.runtime.request("release", { shape: placement.handle });
     }
     shape.placements.delete(key);
-    const scopeKey = `${placement.profileId}@${placement.scopeId}`;
+    const scopeKey = `${placement.profileId}@${placement.epoch}:${placement.scopeId}`;
     const remaining = (this.#scopeRefs.get(scopeKey) ?? 1) - 1;
     if (remaining === 0) {
       this.#scopeRefs.delete(scopeKey);
-      if (placement.epoch === state.epoch && state.runtime !== undefined) {
-        await state.runtime.request("endScope", { scopeId: placement.scopeId }).catch(() => undefined);
-      }
+      if (target !== undefined) await this.#endScope(placement.profileId, target);
     } else {
       this.#scopeRefs.set(scopeKey, remaining);
     }

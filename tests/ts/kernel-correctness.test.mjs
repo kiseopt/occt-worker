@@ -1,9 +1,51 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { Worker } from "node:worker_threads";
 import test from "node:test";
 import { DirectClient } from "../../dist/direct-client.js";
+import { WorkerClient } from "../../dist/worker-client.js";
 
 const wasm = await readFile(new URL("../../wasm/occt-worker.wasm", import.meta.url));
+
+test("batch transform copies survive arena growth in a fresh runtime", async () => {
+  const factory = () => {
+    const worker = new Worker(new URL("./node-worker.mjs", import.meta.url));
+    return {
+      postMessage: (message, transfer) => worker.postMessage(message, transfer),
+      terminate: () => { void worker.terminate(); },
+      addEventListener: (type, listener) => {
+        if (type === "message") worker.on("message", (data) => listener({ data }));
+        else worker.on("error", (error) => listener({ error, message: error.message }));
+      },
+    };
+  };
+  for (const mode of ["linear", "circular"]) {
+    const client = await WorkerClient.create(factory,
+      wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength));
+    try {
+      const scope = await client.beginScope();
+      const shape = await scope.makeBox([2, 3, 4]);
+      const result = await client.requestUnsafe("batchTransformCopy", {
+        scopeId: scope.scopeId, shape, mode, count: 16,
+        ...(mode === "linear"
+          ? { translation: [10, 0, 0] }
+          : { angle: Math.PI * 2, direction: [0, 0, 1] }),
+      }, { timeoutMs: 10000 });
+      assert.equal(result.shapes.length, 16);
+      for (const copy of result.shapes) {
+        const mass = await client.requestUnsafe("massProps", { shape: copy, kind: "volume" });
+        assert.ok(Math.abs(mass.mass - 24) < 1e-8);
+      }
+      const bounds = await client.requestUnsafe("bbox", { shape: result.shapes.at(-1) });
+      assert.deepEqual(bounds.max.map(Math.round), mode === "linear" ? [162, 3, 4] : [2, 3, 4]);
+      assert.deepEqual((await client.bbox(shape)).max.map(Math.round), [2, 3, 4]);
+      await scope.end();
+      assert.equal((await client.stats()).liveShapeHandles, 0);
+    } finally {
+      client.close();
+    }
+  }
+});
 
 test("retired arena slots never make stale handles valid again", async () => {
   const client = await DirectClient.create(wasm);

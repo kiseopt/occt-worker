@@ -452,7 +452,7 @@ test("shape-free requests close their temporary scope and engine close releases 
   assert.equal(calls.filter((op) => op === "endScope").length, 1);
   await engine.close();
   await engine.close();
-  assert.equal(calls.filter((op) => op === "releaseAll").length, 1);
+  assert.equal(calls.filter((op) => op === "releaseAll").length, 0);
   assert.equal(closed, 1);
   await assert.rejects(
     engine.create("core-modeling", "makeBox", {}),
@@ -599,4 +599,139 @@ test("runtime epoch changes invalidate old placements before raw handles can be 
     (error) => error instanceof EngineError && error.code === "InvalidPlacementState",
   );
   await engine.close();
+});
+
+test("cross-profile requests reject inputs invalidated while another input is exported", async () => {
+  let core = await DirectClient.create(wasm);
+  const mesh = await DirectClient.create(wasm);
+  let epoch = 1;
+  let startExport;
+  let finishExport;
+  let fuseCalls = 0;
+  const exporting = new Promise((resolve) => { startExport = resolve; });
+  const exportGate = new Promise((resolve) => { finishExport = resolve; });
+  const engine = new GeometryEngine(modules);
+  engine.registerProfile("core-modeling", "f", async () => ({
+    get epoch() { return epoch; },
+    request: (op, args, options) => {
+      if (op === "booleanFuse") fuseCalls++;
+      return core.requestUnsafe(op, args, options);
+    },
+  }));
+  engine.registerProfile("mesh", "f", async () => ({
+    request: async (op, args, options) => {
+      const result = await mesh.requestUnsafe(op, args, options);
+      if (op === "exportBREP") {
+        startExport();
+        await exportGate;
+      }
+      return result;
+    },
+  }));
+  try {
+    const first = await engine.create("core-modeling", "makeBox", { size: [1, 1, 1] });
+    const second = await engine.create("mesh", "makeBox", { size: [2, 2, 2], origin: [10, 0, 0] });
+    const pending = engine.request("booleanFuse", { base: first, tools: [second] });
+    const rejected = assert.rejects(pending, { code: "InvalidPlacementState" });
+    await exporting;
+    await core.releaseAll();
+    core = await DirectClient.create(wasm);
+    epoch++;
+    finishExport();
+    await rejected;
+    assert.equal(fuseCalls, 0, "stale handles must never reach the replacement kernel");
+    const transferred = await second.cloneTo("core-modeling");
+    const mass = await engine.request("massProps", { shape: transferred, kind: "volume" });
+    assert.ok(Math.abs(mass.mass - 8) < 1e-8);
+    await engine.releaseShape(first.logicalId);
+    await engine.releaseShape(second.logicalId);
+    assert.equal((await core.stats()).liveShapeHandles, 0);
+  } finally {
+    finishExport();
+    await engine.close();
+  }
+});
+
+test("creation and query results cannot be published across a runtime epoch change", async () => {
+  for (const operation of ["beginScope", "makeBox", "bbox"]) {
+    let epoch = 1;
+    let blocked = false;
+    let started;
+    let finish;
+    const entered = new Promise((resolve) => { started = resolve; });
+    const gate = new Promise((resolve) => { finish = resolve; });
+    const calls = [];
+    const engine = new GeometryEngine(modules);
+    engine.registerProfile("core-modeling", "f", async () => ({
+      get epoch() { return epoch; },
+      request: async (op, args) => {
+        calls.push([op, epoch, args]);
+        if (blocked && op === operation) {
+          started();
+          await gate;
+        }
+        if (op === "beginScope") return { scopeId: 1 };
+        if (op === "makeBox") return { shape: 1 };
+        if (op === "bbox") return { min: [0, 0, 0], max: [1, 1, 1] };
+        return {};
+      },
+    }));
+    try {
+      const source = await engine.create("core-modeling", "makeBox", {});
+      blocked = true;
+      const pending = operation === "bbox"
+        ? engine.request("bbox", { shape: source })
+        : engine.create("core-modeling", "makeBox", {});
+      const rejected = assert.rejects(pending, { code: "InvalidPlacementState" });
+      await entered;
+      epoch++;
+      blocked = false;
+      const replacement = await engine.create("core-modeling", "makeBox", {});
+      finish();
+      await rejected;
+      assert.equal(calls.filter(([op]) => op === "endScope").length, 0);
+      await engine.releaseShape(replacement.logicalId);
+      assert.equal(calls.filter(([op]) => op === "endScope").length, 1,
+        "old scope references must not retain a replacement scope with the same ID");
+      await engine.releaseShape(source.logicalId);
+      assert.equal(calls.filter(([op]) => op === "endScope").length, 1);
+    } finally {
+      finish();
+      await engine.close();
+    }
+  }
+});
+
+test("engine close terminates pending work without queuing releaseAll", async () => {
+  let rejectPending;
+  let started;
+  let closeCount = 0;
+  const entered = new Promise((resolve) => { started = resolve; });
+  const calls = [];
+  const engine = new GeometryEngine(modules);
+  engine.registerProfile("core-modeling", "f", async () => ({
+    request: async (op) => {
+      calls.push(op);
+      if (op === "beginScope") return { scopeId: 1 };
+      if (op === "makeBox") return { shape: 1 };
+      if (op === "bbox") return new Promise((_resolve, reject) => {
+        rejectPending = reject;
+        started();
+      });
+      if (op === "releaseAll") throw new Error("releaseAll cannot run behind blocked work");
+      return {};
+    },
+    close: () => {
+      closeCount++;
+      rejectPending(new Error("runtime terminated"));
+    },
+  }));
+  const shape = await engine.create("core-modeling", "makeBox", {});
+  const rejected = assert.rejects(engine.request("bbox", { shape }), /runtime terminated/);
+  await entered;
+  await engine.close();
+  await rejected;
+  assert.equal(closeCount, 1);
+  assert.equal(calls.includes("releaseAll"), false);
+  assert.equal(engine.stats().shapes, 0);
 });
