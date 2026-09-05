@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>occt-worker | Model lab</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">
+    { "imports": { "three": "../../node_modules/three/build/three.module.js", "three/addons/": "../../node_modules/three/examples/jsm/", "lucide/": "../../node_modules/lucide/dist/esm/" } }
+  </script>
+</head>
+<body>
+  <header class="app-header">
+    <h1>occt-worker</h1><span class="app-title">Model lab</span>
+    <a id="source" href="../profiles/mesh.mjs" target="_blank" rel="noopener"><i data-lucide="code-2"></i> Source</a>
+  </header>
+  <main>
+    <aside aria-label="Model settings">
+      <section>
+        <h2>Model</h2>
+        <label for="example">Example</label>
+        <select id="example">
+          <option value="mesh">Mounting bracket</option>
+          <option value="preview">STEP mounting plate</option>
+          <option value="shared">Flanged hub</option>
+          <option value="workflow">STEP plate with new bore</option>
+        </select>
+        <div class="runtime-row"><span>Kernel</span><output id="runtime">mesh</output></div>
+        <fieldset id="workflow-mode" hidden>
+          <legend>Execution</legend>
+          <div class="segments">
+            <label><input type="radio" name="execution" value="profiles" checked><span>Profiles</span></label>
+            <label><input type="radio" name="execution" value="full"><span>Full kernel</span></label>
+          </div>
+        </fieldset>
+        <div id="parameters">
+          <label for="radius">Hole radius <span class="unit">mm</span></label>
+          <input id="radius" type="number" min="2" max="10" step="0.5" value="6" required>
+        </div>
+        <div class="commands">
+          <button id="rebuild" class="primary"><i data-lucide="refresh-cw"></i> Rebuild</button>
+          <button id="cancel" class="icon-button" title="Cancel calculation" aria-label="Cancel calculation" disabled><i data-lucide="square"></i></button>
+        </div>
+        <button id="open" class="open-file"><i data-lucide="folder-open"></i> Open STEP</button>
+        <input id="file" type="file" accept=".step,.stp" hidden>
+        <output id="filename" class="filename" hidden></output>
+      </section>
+      <section>
+        <h2>Display</h2>
+        <fieldset>
+          <legend class="sr-only">Surface display</legend>
+          <div class="segments">
+            <label><input type="radio" name="display" value="solid" checked><span>Solid</span></label>
+            <label><input type="radio" name="display" value="wireframe"><span>Wireframe</span></label>
+          </div>
+        </fieldset>
+        <div class="swatches" role="group" aria-label="Model color">
+          <button class="swatch" data-color="#358d83" style="--swatch:#358d83" title="Teal" aria-label="Teal" aria-pressed="true"></button>
+          <button class="swatch" data-color="#477eb6" style="--swatch:#477eb6" title="Blue" aria-label="Blue" aria-pressed="false"></button>
+          <button class="swatch" data-color="#bf5664" style="--swatch:#bf5664" title="Red" aria-label="Red" aria-pressed="false"></button>
+          <button class="swatch" data-color="#949ba3" style="--swatch:#949ba3" title="Silver" aria-label="Silver" aria-pressed="false"></button>
+        </div>
+        <label class="check"><input id="edges" type="checkbox" checked> CAD edges</label>
+        <label class="check"><input id="grid" type="checkbox" checked> Ground grid</label>
+        <label class="check"><input id="rotate" type="checkbox"> Auto rotate</label>
+      </section>
+      <section>
+        <h2>Geometry</h2>
+        <dl>
+          <div><dt>Triangles</dt><dd id="triangles">-</dd></div>
+          <div><dt>Faces</dt><dd id="faces">-</dd></div>
+          <div><dt>Size (mm)</dt><dd id="dimensions">-</dd></div>
+          <div><dt>Build time</dt><dd id="duration">-</dd></div>
+        </dl>
+        <div class="export-row">
+          <select id="format" aria-label="Export format"><option value="stl">STL mesh</option><option value="step" disabled>STEP solid</option></select>
+          <button id="download" class="icon-button" title="Download model" aria-label="Download model" disabled><i data-lucide="download"></i></button>
+        </div>
+      </section>
+    </aside>
+    <section id="viewport" aria-label="3D model">
+      <canvas id="canvas" aria-label="Interactive CAD model"></canvas>
+      <div class="viewport-heading"><h2 id="model-name">Mounting bracket</h2><span id="model-unit">mm</span></div>
+      <div class="view-tools" role="group" aria-label="Camera views">
+        <button id="fit" class="icon-button" title="Fit model" aria-label="Fit model"><i data-lucide="maximize-2"></i></button>
+        <button id="iso" class="icon-button" title="Isometric view" aria-label="Isometric view"><i data-lucide="box"></i></button>
+        <button id="top" class="icon-button" title="Top view" aria-label="Top view"><i data-lucide="arrow-down-to-line"></i></button>
+      </div>
+      <div id="loading"><span class="spinner"></span><span id="loading-text">Building model</span></div>
+      <div id="error" role="alert" hidden></div>
+      <footer class="statusbar"><span id="status" role="status" aria-live="polite">Starting</span><span id="selection">No face selected</span></footer>
+    </section>
+  </main>
+  <script type="module" src="./main.mjs"></script>
+</body>
+</html>

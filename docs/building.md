@@ -114,6 +114,19 @@ hash in a checkout does not update files already attached to a published GitHub 
 
 ## Verification
 
+After rebuilding the artifacts and refreshing their manifests, regenerate the
+download tables and check documentation links:
+
+```sh
+npm run docs:sizes
+npm run docs:check
+```
+
+The size generator verifies every measured file against its identity manifest.
+The release candidate runs it against the CI artifacts before packing the package.
+The [example suite](../examples/README.md#verification) covers Profile workflows
+and the model viewer; run `npm run test:examples` after changing those examples.
+
 ```powershell
 npm test
 node node_modules/typescript/bin/tsc -p tests/types/tsconfig.json

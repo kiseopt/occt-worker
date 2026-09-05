@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Enable the shared Main's in-memory filesystem so optional OCCT resource probes
+  during STEP exchange return normal file errors instead of aborting the runtime.
 - Reject stale handles and results when a geometry runtime restarts during a request.
 - Keep array-copy source shapes valid when the kernel's shape storage grows.
 - Keep shared clients usable during concurrent first loads of operation modules.
@@ -12,6 +14,10 @@
 
 ### Changed
 
+- Added runnable preview, mesh, shared-module, and STEP workflow examples with a
+  Three.js model viewer, face selection, parameter edits, and STEP/STL downloads.
+- Added generated raw, gzip, and Brotli download tables and bilingual workflow
+  guides; CI checks the examples and updates size reports before release packing.
 - Rebuilt affected WASM files. The standalone artifact now uses the current ThinLTO
   build configuration, increasing its size from about 27.5 MB to 33.5 MB.
 - Reorganized English and Chinese documentation around getting started, API use,

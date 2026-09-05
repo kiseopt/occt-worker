@@ -107,6 +107,17 @@ npm run test:artifacts
 
 ## 验证
 
+重建产物并更新身份清单后，重新生成下载体积表并检查文档链接：
+
+```sh
+npm run docs:sizes
+npm run docs:check
+```
+
+体积生成器会将每个实测文件与身份清单核对。发布候选在打包前，使用 CI 实际产物生成体积表。
+[示例测试](../examples/README.zh-CN.md#验证)覆盖 Profile 工作流和模型查看器，
+修改这些示例后运行 `npm run test:examples`。
+
 ```powershell
 npm test
 node node_modules/typescript/bin/tsc -p tests/types/tsconfig.json

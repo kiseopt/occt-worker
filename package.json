@@ -86,10 +86,17 @@
     "test:browser": "node tests/browser/run.mjs",
     "test:browser:all": "node tests/browser/run.mjs --browser=chromium && node tests/browser/run.mjs --browser=firefox && node tests/browser/run.mjs --browser=webkit",
     "test:package": "node tests/package/consumer.mjs",
+    "test:examples": "node tests/examples/run.mjs",
+    "demo": "node examples/serve.mjs",
+    "docs:sizes": "node scripts/report-artifact-sizes.mjs",
+    "docs:check": "node scripts/verify-docs.mjs && node scripts/report-artifact-sizes.mjs --check",
+    "examples:fixture": "node scripts/generate-example-model.mjs",
     "bench": "node bench/smoke.mjs"
   },
   "devDependencies": {
+    "lucide": "0.468.0",
     "playwright": "1.62.1",
+    "three": "0.180.0",
     "typescript": "5.9.2"
   },
   "engines": {

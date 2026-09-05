@@ -148,7 +148,9 @@ target_link_options(shared-main PRIVATE
   -sALLOW_MEMORY_GROWTH=1
   -sMAXIMUM_MEMORY=${OCCT_WORKER_MAX_MEMORY}
   -sSTACK_SIZE=5242880
-  -sFILESYSTEM=0
+  # OCCT probes optional resource files during STEP/IGES exchange. MEMFS must
+  # return normal missing-file errors instead of the no-filesystem assertion.
+  -sFILESYSTEM=1
   -sENVIRONMENT=web,worker,node
   -sMODULARIZE=1
   -sEXPORT_ES6=1

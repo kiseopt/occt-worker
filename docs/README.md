@@ -10,6 +10,8 @@ for the part of your application you are working on.
 | Guide | Contents |
 | --- | --- |
 | [Getting started](getting-started.md) | Installation, Node.js, a browser Worker, and cleanup |
+| [Runnable examples](../examples/README.md) | Minimal Profile clients, a model viewer, and downloads |
+| [Workflow selection](workflows.md) | Combine import, modeling, display, and export; compare runtime choices |
 | [API](api.md) | Clients, shape scopes, modeling, queries, meshes, and errors |
 | [File exchange](exchange.md) | Import/export examples, format limits, metadata, and external resources |
 | [Parametric modeling](parametric.md) | Parameters, feature recomputation, sketches, and assemblies |
@@ -23,6 +25,7 @@ for the part of your application you are working on.
 | [Architecture](architecture.md) | Runtime choices, Profiles, shape ownership, loading, and memory |
 | [Protocol](protocol.md) | Message frames, WASM calls, buffers, batches, and operation contracts |
 | [Profile table](profile-capabilities.generated.md) | Generated operation coverage for each Profile |
+| [Download sizes](artifact-sizes.generated.md) | Measured raw, gzip, and Brotli sizes with artifact hashes |
 | [Building and testing](building.md) | Source checkout, generation, WASM builds, caches, and verification |
 | [Contributing](../CONTRIBUTING.md) | Change workflow and repository layout |
 | [Changelog](../CHANGELOG.md) | Released changes |

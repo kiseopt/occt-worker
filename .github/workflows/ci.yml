@@ -254,6 +254,8 @@ jobs:
       # so it regenerates the whole manifest rather than one family.
       - run: node scripts/verify-artifacts.mjs --write
       - run: npm test
+      - run: npm run docs:sizes
+      - run: npm run docs:check
       - name: Verify source-generated files
         run: git diff --exit-code -- protocol/protocol.schema.json protocol/compatibility.snapshot.json ts/src/build-identity.generated.ts ts/src/generated.ts ts/src/protocol-types.generated.ts kernel/include/build_identity.generated.h kernel/include/generated.hpp
       # test:artifacts runs in the candidate job and symbol closure in shared-path:
@@ -276,7 +278,7 @@ jobs:
 
   browser:
     name: browser (${{ matrix.browser }})
-    needs: [release-path]
+    needs: [release-path, shared-path]
     runs-on: windows-latest
     timeout-minutes: 60
     strategy:
@@ -299,18 +301,25 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: release-path
-      # The committed manifest carries hashes from whatever machine last built locally,
-      # so it will not match a CI-built artifact. build:wasm:profiles rewrites it in
-      # place, but that happens on the release-path runner and is never uploaded, so
-      # regenerate it here against the files this job actually has. Same thing the old
-      # single-job workflow got for free by never leaving one workspace.
-      - run: node scripts/verify-artifacts.mjs --write --write-family isolated
+      - uses: actions/download-artifact@v8
+        with:
+          name: shared-path
+          path: artifacts
+      # The viewer exercises both Profile and shared examples. Regenerate identity
+      # metadata against both families downloaded from this CI run.
+      - run: node scripts/verify-artifacts.mjs --write
       # tests/browser/*.mjs import ../../dist/index.js and dist/worker-entry.js, and
       # test:browser does not build. In the old single-job workflow npm test had already
       # produced dist/ earlier in the same job; this job has to build it itself.
       - run: npm run build
       - run: npx playwright install ${{ matrix.browser }}
       - run: npm run test:browser -- --browser=${{ matrix.browser }}
+      - run: npm run test:examples -- --browser=${{ matrix.browser }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: example-screenshots-${{ matrix.browser }}
+          path: build/examples/
 
   # The single immutable candidate a release tag may later promote. Only a successful
   # main push produces one, and it carries everything the tag will publish -- so the tag
@@ -350,6 +359,8 @@ jobs:
           node scripts/verify-artifacts.mjs --write --release-base-url $base
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run: npm run test:artifacts
+      - run: npm run docs:sizes
+      - run: npm run docs:check
       - name: Create release checksums
         shell: pwsh
         run: |

@@ -48,6 +48,48 @@ Profile 和共享模块文件作为单独的发布附件提供。共享 Main 包
 首次下载体积需按实际文件比较。`SharedClient` 在调用线程执行计算，放入 Worker 时需由应用提供消息接口。
 加载示例见 [API 指南](docs/api.zh-CN.md#客户端与生命周期)，内存和形状归属见[架构说明](docs/architecture.zh-CN.md)。
 
+## 下载体积
+
+<!-- artifact-sizes:start -->
+包版本 1.3.2，按当前仓库产物测量；gzip level 9，Brotli quality 5，1 MiB = 1,048,576 字节。
+
+| 加载内容 | 原始 MiB | gzip MiB | Brotli MiB |
+| --- | ---: | ---: | ---: |
+| 完整独立内核 | 31.93 | 8.80 | 7.13 |
+| `preview` | 12.12 | 3.72 | 3.09 |
+| `core-modeling` | 21.20 | 6.35 | 5.20 |
+| `mesh` | 21.73 | 6.50 | 5.32 |
+| `exchange` | 17.74 | 5.06 | 4.15 |
+| `full-profile` | 31.93 | 8.80 | 7.13 |
+| 共享 Main（含 JS） | 35.80 | 8.84 | 7.07 |
+| 共享 Main + 全部 Side | 37.48 | 9.34 | 7.50 |
+
+按文件分别压缩，未计入客户端代码、渲染器和模型。完整数据与统计口径见 [下载体积](docs/artifact-sizes.generated.zh-CN.md)。
+<!-- artifact-sizes:end -->
+
+## 示例与模型演示
+
+[交互演示源码](examples/viewer/index.html)使用 Three.js 显示实际 OCCT 计算结果，支持旋转、面选择、
+线框、调整孔半径、打开 STEP 和下载 STEP/STL。在源码目录中启动：
+
+```sh
+npm ci
+npm run build
+npm run demo
+```
+
+打开终端打印的本地地址，默认是 `http://127.0.0.1:4173/`，端口占用时自动换用下一个端口。
+所有演示资源均从本地加载。运行条件与部署目录见[示例指南](examples/README.zh-CN.md)。
+
+| 示例源码 | 内容 |
+| --- | --- |
+| [preview](examples/profiles/preview.mjs) | 导入 STEP、网格化、导出及清理 |
+| [mesh](examples/profiles/mesh.mjs) | 构造带孔支架、网格化及清理 |
+| [SharedClient](examples/profiles/shared.mjs) | 按需加载 Side，构造带孔法兰并导出 |
+| [完整工作流](examples/profiles/workflow.mjs) | 导入 STEP、切孔、显示及导出，可比较完整内核与两个 Profile |
+
+需求组合和跨 Profile 复制的开销见[工作流选择](docs/workflows.zh-CN.md)。
+
 ## 安装并运行
 
 以下示例使用完整独立内核。

@@ -31,15 +31,15 @@
     "shared-main.mjs": {
       "kind": "shared-glue",
       "buildFamily": "occt-worker-shared-v1",
-      "sizeBytes": 648917,
-      "sha256": "c4f6db9cfd09af060018dc0dfbb1e7220431969a9ca5f9ac3f8cfbb8d874b803",
+      "sizeBytes": 705450,
+      "sha256": "88bc6d8d336367d23a0cd1989e809fd9e58eecb252de371b8881f874ae143332",
       "url": "https://github.com/kiseopt/occt-worker/releases/download/v1.3.2/shared-main.mjs"
     },
     "shared-main.wasm": {
       "kind": "shared-main",
       "buildFamily": "occt-worker-shared-v1",
-      "sizeBytes": 36831532,
-      "sha256": "5d1b6df465a61d097be83e539b1b01f23d4cb8551612ea47cf92da8b197730df",
+      "sizeBytes": 36831592,
+      "sha256": "acfd757252fe56536b0fde002814be96f798e87d367a70d10524fe2dfde2b931",
       "url": "https://github.com/kiseopt/occt-worker/releases/download/v1.3.2/shared-main.wasm"
     },
     "geometry-topology.side.wasm": {

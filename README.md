@@ -56,6 +56,51 @@ application-provided message interface. See the [API guide](docs/api.md#clients-
 for loading examples and the [architecture guide](docs/architecture.md) for memory use
 and shape ownership.
 
+## Download sizes
+
+<!-- artifact-sizes:start -->
+Package 1.3.2, measured from this checkout's artifacts; gzip level 9, Brotli quality 5, 1 MiB = 1,048,576 bytes.
+
+| Load | Raw MiB | gzip MiB | Brotli MiB |
+| --- | ---: | ---: | ---: |
+| Standalone kernel | 31.93 | 8.80 | 7.13 |
+| `preview` | 12.12 | 3.72 | 3.09 |
+| `core-modeling` | 21.20 | 6.35 | 5.20 |
+| `mesh` | 21.73 | 6.50 | 5.32 |
+| `exchange` | 17.74 | 5.06 | 4.15 |
+| `full-profile` | 31.93 | 8.80 | 7.13 |
+| Shared Main (including JS) | 35.80 | 8.84 | 7.07 |
+| Shared Main + all Sides | 37.48 | 9.34 | 7.50 |
+
+Files are compressed individually; client code, renderers, and models are excluded. See [Download sizes](docs/artifact-sizes.generated.md) for full data and measurement details.
+<!-- artifact-sizes:end -->
+
+## Examples and model viewer
+
+The [interactive viewer source](examples/viewer/index.html) uses Three.js to display
+actual OCCT results, with orbit controls, face selection, wireframe, hole radius edits,
+STEP uploads, and STEP/STL downloads. Run it from a source checkout:
+
+```sh
+npm ci
+npm run build
+npm run demo
+```
+
+Open the local URL printed in the terminal, normally `http://127.0.0.1:4173/`.
+If the port is occupied, the server tries the next port. All demo resources load
+locally. See the [example guide](examples/README.md) for prerequisites and deployment.
+
+| Example source | Contents |
+| --- | --- |
+| [preview](examples/profiles/preview.mjs) | STEP import, tessellation, export, and cleanup |
+| [mesh](examples/profiles/mesh.mjs) | Build and tessellate a bracket with holes, then clean up |
+| [SharedClient](examples/profiles/shared.mjs) | Load Sides as needed, build a flange, and export it |
+| [Complete workflow](examples/profiles/workflow.mjs) | Import STEP, cut a bore, display, and export; compare a complete kernel with two Profiles |
+
+See [Workflow selection](docs/workflows.md) for combinations of requirements and
+the cost of copying shapes between Profiles.
+
 ## Install and run
 
 This example uses the complete standalone kernel.

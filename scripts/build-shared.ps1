@@ -78,6 +78,10 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $artifactDir = Join-Path $repo 'artifacts'
 New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
 Copy-Item -Force (Join-Path $kernelBuild 'kernel/shared-main.mjs') (Join-Path $artifactDir 'shared-main.mjs')
+# Match the repository's LF checkout policy before recording the glue's byte hash.
+$sharedGlue = Join-Path $artifactDir 'shared-main.mjs'
+$sharedGlueText = [IO.File]::ReadAllText($sharedGlue).Replace("`r`n", "`n")
+[IO.File]::WriteAllText($sharedGlue, $sharedGlueText, [Text.UTF8Encoding]::new($false))
 Copy-Item -Force (Join-Path $kernelBuild 'kernel/shared-main.wasm') (Join-Path $artifactDir 'shared-main.wasm')
 $topology = Get-Content -Raw (Join-Path $repo 'scripts/profile-topology.generated.json') | ConvertFrom-Json
 foreach ($side in $topology.sides) {
