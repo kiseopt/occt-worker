@@ -6,15 +6,51 @@
 [![CI](https://github.com/kiseopt/occt-worker/actions/workflows/ci.yml/badge.svg)](https://github.com/kiseopt/occt-worker/actions/workflows/ci.yml)
 [![npm 版本](https://img.shields.io/npm/v/occt-worker.svg)](https://www.npmjs.com/package/occt-worker)
 
-[English](README.md) | [文档导航](docs/README.zh-CN.md) | [快速开始](docs/getting-started.zh-CN.md)
+[English](README.md) | [分层选择](#选择能力分层) | [文档导航](docs/README.zh-CN.md) | [快速开始](docs/getting-started.zh-CN.md)
 
 无需安装原生 CAD 应用，即可创建实体、进行布尔运算和圆角处理、查询几何、生成网格及交换文件。
 支持 STEP、IGES、BREP、STL、OBJ、PLY、VRML、glTF/GLB 和 XCAF。
 
 包中还提供参数与特征模型、二维草图求解器和装配定义。具体范围见[能力与限制](docs/capabilities.zh-CN.md)。
 
+## 选择能力分层
+
+按应用需要的操作选择能力组合，称为 Profile。只查看 STEP/BREP 模型选 `preview`，
+交互建模并显示结果选 `mesh`，同时需要建模和多格式导入导出时选完整内核。
+首次接入可以从下方安装示例使用的完整内核开始。
+
+| 应用需求 | Profile | 包含的能力与边界 |
+| --- | --- | --- |
+| 查看 STEP/BREP 模型 | `preview` | STEP/BREP 形状导入导出、拓扑查询和网格化；不含建模和装配文档交换。 |
+| 只做几何建模与计算 | `core-modeling` | 几何构造、布尔、圆角、分析和修复；不含网格化和常规文件交换。 |
+| 建模并生成可显示的网格 | `mesh` | `core-modeling` 的全部能力，加上网格化和三角化数据检查、编辑、修复；不含常规文件交换。 |
+| 文件转换与 CAD 文档交换 | `exchange` | STEP、IGES、BREP、XCAF 及网格格式导入导出；不含通用建模。 |
+| 在一个内核中完成建模、网格化与文件交换 | `full-profile` | 全部协议操作；npm 包附带的完整独立内核也提供相同操作集。 |
+
+`modeling-viewer` 是 `mesh` 的别名，使用相同文件。`mesh` 包含 `core-modeling`，
+`preview` 和 `exchange` 则面向各自的用途。建模 Profile 也包含供内核间传输使用的 BREP 操作。
+Profile 决定操作范围；几何精度由操作和参数决定。
+具体操作见 [Profile 能力表](docs/profile-capabilities.generated.zh-CN.md)。
+
+## 选择加载方式
+
+| 需求 | 入口与加载方式 | 对应用的影响 |
+| --- | --- | --- |
+| 直接使用完整能力 | 完整独立内核：`DirectClient` 或 `WorkerClient` | 加载 npm 包附带的一个完整 WASM。前者在调用线程计算，后者在 Worker 中计算。 |
+| 只加载选定的能力组合 | 独立 Profile：`createProfileClient(profile, options)` | 在 Worker 中加载上表对应的一个 WASM；每个实例独立保存形状。 |
+| 随使用逐步加载操作模块 | 共享 Main/Side：`SharedClient` | 先加载公共内核 Main，首次调用时再加载对应操作模块 Side；模块共用同一份形状，已加载模块持续驻留。 |
+
+需要多个独立 Profile 配合时，用 `GeometryEngine` 路由操作并复制所需形状，
+通过 `EngineCompatClient` 使用作用域 API。一次只保留一个 Profile、随应用模式切换时，
+用 `SingleRuntimeSession`；切换后需要重新加载或计算形状。
+
+Profile 和共享模块文件作为单独的发布附件提供。共享 Main 包含 OCCT 依赖，
+首次下载体积需按实际文件比较。`SharedClient` 在调用线程执行计算，放入 Worker 时需由应用提供消息接口。
+加载示例见 [API 指南](docs/api.zh-CN.md#客户端与生命周期)，内存和形状归属见[架构说明](docs/architecture.zh-CN.md)。
+
 ## 安装并运行
 
+以下示例使用完整独立内核。
 使用 Node.js 20 或更高版本。示例需在 ES 模块中运行：文件扩展名使用 `.mjs`，
 或在项目中设置 `"type": "module"`。
 
@@ -45,19 +81,6 @@ try {
 
 `DirectClient` 在调用线程上执行几何计算。交互应用中的耗时操作应使用
 [`WorkerClient`](docs/getting-started.zh-CN.md#浏览器-worker)，让主线程继续响应界面操作。
-
-## 选择客户端
-
-| 需求 | 入口 |
-| --- | --- |
-| 在 Node.js 脚本中运行完整内核 | `DirectClient` |
-| 在 Worker 中运行完整内核 | `WorkerClient` |
-| 在 Worker 中加载固定的一组操作 | `createProfileClient` |
-| 在同一个内核实例中按需加载操作模块 | `SharedClient` |
-| 协调多个独立内核 | `GeometryEngine`；通过 `EngineCompatClient` 使用作用域 API |
-
-npm 包包含独立版 WASM 及其 Wasmtime 版本。Profile 和共享模块文件作为单独的发布附件提供。
-[架构说明](docs/architecture.zh-CN.md)介绍它们的加载方式、内存使用和形状归属。
 
 ## 使用计算结果
 

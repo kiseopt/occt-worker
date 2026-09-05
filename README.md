@@ -6,7 +6,7 @@ with a TypeScript API.
 [![CI](https://github.com/kiseopt/occt-worker/actions/workflows/ci.yml/badge.svg)](https://github.com/kiseopt/occt-worker/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/occt-worker.svg)](https://www.npmjs.com/package/occt-worker)
 
-[中文](README.zh-CN.md) | [Documentation](docs/README.md) | [Getting started](docs/getting-started.md)
+[中文](README.zh-CN.md) | [Profile selection](#choose-a-capability-profile) | [Documentation](docs/README.md) | [Getting started](docs/getting-started.md)
 
 Create solids, run booleans and fillets, query geometry, generate meshes, and exchange
 CAD files without installing a native CAD application. Supported formats include STEP,
@@ -15,8 +15,50 @@ IGES, BREP, STL, OBJ, PLY, VRML, glTF/GLB, and XCAF.
 The package also includes a parameter and feature model, a 2D sketch solver, and
 assembly definitions. See [capabilities and limits](docs/capabilities.md) for coverage.
 
+## Choose a capability profile
+
+Choose a set of operations, called a Profile, for your application. Use `preview`
+to view STEP/BREP models, `mesh` to model and display geometry, and a complete kernel
+for modeling with multiple import/export formats. For an initial integration, start
+with the complete kernel used in the installation example below.
+
+| Application need | Profile | Included operations and limits |
+| --- | --- | --- |
+| View STEP/BREP models | `preview` | STEP/BREP shape import/export, topology queries, and tessellation; excludes modeling and assembly document exchange. |
+| Model and analyze geometry | `core-modeling` | Geometry construction, booleans, fillets, analysis, and repair; excludes tessellation and general file exchange. |
+| Model geometry and generate meshes for display | `mesh` | All of `core-modeling`, plus tessellation and triangulation inspection, editing, and repair; excludes general file exchange. |
+| Convert files and exchange CAD documents | `exchange` | STEP, IGES, BREP, XCAF, and mesh format import/export; excludes general modeling. |
+| Model, tessellate, and exchange files in one kernel | `full-profile` | All protocol operations; the standalone kernel included in the npm package provides the same operation set. |
+
+`modeling-viewer` is an alias for `mesh` and uses the same file. `mesh` includes
+`core-modeling`; `preview` and `exchange` serve their own workflows. Modeling Profiles
+also include BREP operations for transfers between kernels. Profiles determine the
+available operations; geometric accuracy depends on the operation and its parameters.
+See the [Profile capability table](docs/profile-capabilities.generated.md) for exact membership.
+
+## Choose a loading method
+
+| Need | Entry point and loading method | Effect on the application |
+| --- | --- | --- |
+| Use all operations directly | Complete standalone kernel: `DirectClient` or `WorkerClient` | Loads one complete WASM included in the npm package. The former computes on the calling thread; the latter computes in a Worker. |
+| Load one selected set of operations | Isolated Profile: `createProfileClient(profile, options)` | Loads one WASM for a Profile from the table above in a Worker; each instance owns its shapes. |
+| Load operation modules as they are used | Shared Main/Side: `SharedClient` | Loads the common Main kernel first, then the relevant Side operation module on first use. Modules share shapes and remain loaded. |
+
+For several isolated Profiles working together, use `GeometryEngine` to route
+operations and copy the required shapes. `EngineCompatClient` exposes the scoped API.
+To keep one Profile at a time and switch with application modes, use
+`SingleRuntimeSession`; reload or recompute shapes after switching.
+
+Profile and shared-module files are separate release assets. The shared Main includes
+OCCT dependencies, so compare actual files to assess initial download size.
+`SharedClient` computes on the calling thread; running it in a Worker requires an
+application-provided message interface. See the [API guide](docs/api.md#clients-and-lifecycle)
+for loading examples and the [architecture guide](docs/architecture.md) for memory use
+and shape ownership.
+
 ## Install and run
 
+This example uses the complete standalone kernel.
 Use Node.js 20 or newer and an ES module (`.mjs`, or a project with
 `"type": "module"`).
 
@@ -48,20 +90,6 @@ ending the scope releases them, including intermediate results.
 `DirectClient` performs geometry work on the calling thread. Use
 [`WorkerClient`](docs/getting-started.md#browser-worker) to keep an application
 responsive during long operations.
-
-## Choose a client
-
-| Need | Entry point |
-| --- | --- |
-| Run the complete kernel in a Node.js script | `DirectClient` |
-| Run the complete kernel in a Worker | `WorkerClient` |
-| Load a fixed subset of operations in a Worker | `createProfileClient` |
-| Load operation modules as needed in one kernel instance | `SharedClient` |
-| Coordinate several isolated kernels | `GeometryEngine`; `EngineCompatClient` exposes the scoped API |
-
-The npm package includes the standalone WASM and its Wasmtime variant. Profile and
-shared-module files are separate release assets. The [architecture guide](docs/architecture.md)
-explains their loading, memory use, and shape ownership.
 
 ## Use the results
 
