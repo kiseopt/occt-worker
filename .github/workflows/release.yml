@@ -16,7 +16,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Verify tag and package version
+        shell: pwsh
+        env:
+          RELEASE_REF_TYPE: ${{ github.ref_type }}
+          RELEASE_REF_NAME: ${{ github.ref_name }}
+        run: |
+          $packageVersion = node -p "require('./package.json').version"
+          $expectedTag = if ($packageVersion -eq '2.0.0') { 'v2.0' } else { "v$packageVersion" }
+          if ($env:RELEASE_REF_TYPE -ne 'tag') {
+            throw "Release requires a tag ref; workflow_dispatch on '$env:RELEASE_REF_NAME' ($env:RELEASE_REF_TYPE) cannot publish. Select tag '$expectedTag'."
+          }
+          if ($env:RELEASE_REF_NAME -ne $expectedTag) {
+            throw "Tag '$env:RELEASE_REF_NAME' does not match package version '$packageVersion'; expected '$expectedTag'."
+          }
   builds:
+    needs: verify-release
     uses: ./.github/workflows/build-and-release.yml
   publish-npm:
     permissions:
@@ -34,13 +56,6 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
-      - name: Verify tag and package version
-        shell: pwsh
-        run: |
-          $packageVersion = node -p "require('./package.json').version"
-          if ("${{ github.ref_name }}" -ne "v2.0" -or $packageVersion -ne "2.0.0") {
-            throw "Tag ${{ github.ref_name }} does not match package version $packageVersion"
-          }
       # Exact-SHA lookup. Not "the newest artifact with the right name": the candidate
       # must come from a successful main push of the very commit this tag points at.
       - name: Locate release candidate

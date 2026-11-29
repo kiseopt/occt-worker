@@ -20,6 +20,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Ensure Ninja is available
+        run: command -v ninja >/dev/null || (sudo apt-get update && sudo apt-get install -y ninja-build)
       - name: Identify OCCT and compiler cache inputs
         id: identity
         shell: bash
@@ -41,7 +43,7 @@ jobs:
           cmake --preset host-native
           cmake --build --preset host-native
           ctest --preset host-native
-          python scripts/validate-native-artifact.py build/platform/host-native/cpp/c_abi/libocct_kernel.so --arch x86_64 --report build/host-artifact.json
+          python3 scripts/validate-native-artifact.py build/platform/host-native/cpp/c_abi/libocct_kernel.so --arch x86_64 --report build/host-artifact.json
       - name: Build real WASM
         shell: pwsh
         run: ./scripts/build-linux-wasm.ps1
@@ -82,10 +84,28 @@ jobs:
         with:
           node-version: 22
       - run: npm ci && npm run generate
+      - name: Ensure Ninja is available on Linux
+        if: runner.os == 'Linux'
+        run: command -v ninja >/dev/null || (sudo apt-get update && sudo apt-get install -y ninja-build)
+      - name: Ensure Ninja is available on macOS
+        if: runner.os == 'macOS'
+        run: command -v ninja >/dev/null || brew install ninja
       - name: Configure Android NDK
         if: matrix.target == 'android-arm64'
+        shell: bash
         run: |
-          sdkmanager 'ndk;27.1.12297006'
+          if [[ ! -f "$ANDROID_HOME/ndk/27.1.12297006/build/cmake/android.toolchain.cmake" ]]; then
+            sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            if [[ ! -x "$sdkmanager" ]]; then
+              sdkmanager=$(command -v sdkmanager)
+            fi
+            # yes may receive SIGPIPE after sdkmanager exits; preserve sdkmanager's status.
+            set +e
+            yes | "$sdkmanager" 'ndk;27.1.12297006'
+            sdkmanager_status=${PIPESTATUS[1]}
+            set -e
+            if (( sdkmanager_status != 0 )); then exit "$sdkmanager_status"; fi
+          fi
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
       - name: Install verified HarmonyOS SDK
         if: matrix.target == 'harmony-arm64'
@@ -135,7 +155,7 @@ jobs:
           cmake --install "build/platform/$TARGET" --prefix "$PWD/build/mobile-package" --component NativeKernel --strip
           platform_args=()
           if [[ "$TARGET" == android-arm64 ]]; then platform_args+=(--android); fi
-          python scripts/validate-native-artifact.py build/mobile-package/lib/libocct_kernel.so --arch arm64 "${platform_args[@]}" --report "build/$TARGET-artifact.json"
+          python3 scripts/validate-native-artifact.py build/mobile-package/lib/libocct_kernel.so --arch arm64 "${platform_args[@]}" --report "build/$TARGET-artifact.json"
           cp LICENSES.md THIRD-PARTY-NOTICES.txt SOURCE.md build/mobile-package/
           mkdir -p release-assets
           tar -czf "release-assets/occt-kernel-$TARGET.tar.gz" -C build/mobile-package .
