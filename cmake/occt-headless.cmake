@@ -20,3 +20,21 @@ if(WIN32)
   list(FILTER kernel_links EXCLUDE REGEX "^(user32|gdi32)(\\.lib)?$")
   set_property(TARGET TKernel PROPERTY LINK_LIBRARIES "${kernel_links}")
 endif()
+
+# DataExchange (TKRWMesh) pulls TKService for material/image types only, never
+# Cocoa_Window. Strip unused Cocoa sources and UIKit/AppKit framework linkage so
+# Apple ld64 does not record an unused GUI framework in LC_LOAD_DYLIB.
+if(APPLE AND TARGET TKService)
+  get_target_property(service_sources TKService SOURCES)
+  if(service_sources)
+    list(FILTER service_sources EXCLUDE REGEX "Cocoa_(Window|LocalPool)\\.mm$")
+    set_property(TARGET TKService PROPERTY SOURCES "${service_sources}")
+  endif()
+  foreach(prop LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+    get_target_property(service_links TKService ${prop})
+    if(service_links)
+      list(FILTER service_links EXCLUDE REGEX "(UIKit|AppKit)")
+      set_property(TARGET TKService PROPERTY ${prop} "${service_links}")
+    endif()
+  endforeach()
+endif()
