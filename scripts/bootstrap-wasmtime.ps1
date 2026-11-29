@@ -28,7 +28,8 @@ if (-not (Test-Path $executable -PathType Leaf)) {
     throw "Wasmtime archive hash mismatch: $actualHash"
   }
   New-Item -ItemType Directory -Force -Path $installRoot | Out-Null
-  Expand-Archive -Path $archivePath -DestinationPath $installRoot -Force
+  & tar.exe -xf $archivePath -C $installRoot
+  if ($LASTEXITCODE -ne 0) { throw "Failed to extract $archivePath (exit code $LASTEXITCODE)" }
 }
 
 if (-not (Test-Path $executable -PathType Leaf)) {

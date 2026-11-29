@@ -29,7 +29,8 @@ function Install-Archive {
   }
   if ($actual -ne $Sha256) { throw "Checksum mismatch for $Archive" }
   New-Item -ItemType Directory -Force -Path $Destination | Out-Null
-  Expand-Archive -LiteralPath $Archive -DestinationPath $Destination -Force
+  & tar.exe -xf $Archive -C $Destination
+  if ($LASTEXITCODE -ne 0) { throw "Failed to extract $Archive (exit code $LASTEXITCODE)" }
 }
 
 Install-Archive `
