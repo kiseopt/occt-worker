@@ -3,7 +3,8 @@ import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 const directory = process.argv[2];
 if (!directory) throw Error('Usage: node scripts/verify-mobile-release.mjs DIRECTORY');
-const expected = ['OcctKernel.xcframework.zip', 'occt-kernel-android-arm64.tar.gz', 'occt-kernel-harmony-arm64.tar.gz'];
+// HarmonyOS (occt-kernel-harmony-arm64.tar.gz) is deferred for now.
+const expected = ['OcctKernel.xcframework.zip', 'occt-kernel-android-arm64.tar.gz'];
 const names = (await readdir(directory)).sort();
 if (JSON.stringify(names) !== JSON.stringify(expected)) throw Error(`Incomplete or unexpected mobile assets: ${names}`);
 const sums = [];
@@ -15,4 +16,4 @@ for (const name of names) {
   sums.push(`${createHash('sha256').update(bytes).digest('hex')}  ${name}`);
 }
 await writeFile(join(directory, 'SHA256SUMS.txt'), `${sums.join('\n')}\n`);
-console.log(`Verified three mobile archives; ${join(directory, 'SHA256SUMS.txt')}`);
+console.log(`Verified ${names.length} mobile archives; ${join(directory, 'SHA256SUMS.txt')}`);

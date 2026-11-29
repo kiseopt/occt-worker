@@ -72,8 +72,7 @@ jobs:
             os: ubuntu-latest
           - target: ios-xcframework
             os: macos-15
-          - target: harmony-arm64
-            os: ubuntu-latest
+          # HarmonyOS (harmony-arm64) is deferred for now; re-add when ready to supply HARMONY_NDK_URL/SHA256.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     steps:
