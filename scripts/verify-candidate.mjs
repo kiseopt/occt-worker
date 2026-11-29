@@ -47,7 +47,7 @@ check(
   `candidate version ${candidate.version} does not match package version ${packageJson.version}`,
 );
 check(
-  tag === `v${packageJson.version}`,
+  tag === (packageJson.version === "2.0.0" ? "v2.0" : `v${packageJson.version}`),
   `tag ${tag} does not match package version ${packageJson.version}`,
 );
 

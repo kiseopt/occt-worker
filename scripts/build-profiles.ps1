@@ -84,15 +84,15 @@ $targets = @($selectedProfiles | ForEach-Object { $_.target })
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if ('preview' -in $selectedProfiles.id) {
-  $previewMap = Join-Path $profileBuild 'kernel/profile-preview.map'
-  $previewSizeReport = Join-Path $profileBuild 'kernel/profile-preview.occt-sizes.md'
+  $previewMap = Join-Path $profileBuild 'cpp/wasm/profile-preview.map'
+  $previewSizeReport = Join-Path $profileBuild 'cpp/wasm/profile-preview.occt-sizes.md'
   & node (Join-Path $repo 'scripts/report-occt-link-map.mjs') $previewMap --output $previewSizeReport
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
 New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
 foreach ($profile in $selectedProfiles) {
-  $source = Join-Path $profileBuild "kernel/$($profile.target).wasm"
+  $source = Join-Path $profileBuild "cpp/wasm/$($profile.target).wasm"
   $target = Join-Path $artifactDir $profile.artifact
   if ($Configuration -eq 'Release') {
     # No --converge; see the measurement recorded in scripts/build-wasm.ps1.

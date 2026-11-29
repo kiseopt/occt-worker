@@ -1,0 +1,22 @@
+# OCCT's Windows exception reporter optionally opens a MessageBox. The worker
+# must never create UI, including on faults. Keep the pinned source untouched;
+# apply a checked guard only to this target's generated compilation source.
+if(WIN32)
+  set(signal_source "${PROJECT_SOURCE_DIR}/occt/src/FoundationClasses/TKernel/OSD/OSD_signal.cxx")
+  file(READ "${signal_source}" signal_text)
+  set(ui_guard "#if !defined(OCCT_UWP) && !defined(__MINGW32__) && !defined(__CYGWIN32__)")
+  string(FIND "${signal_text}" "${ui_guard}" guard_offset)
+  if(guard_offset EQUAL -1)
+    message(FATAL_ERROR "Pinned OCCT signal UI guard changed; review headless adaptation")
+  endif()
+  string(REPLACE "${ui_guard}" "#if 0 // occt-worker: headless fault reporting" signal_text "${signal_text}")
+  set(patched_signal "${PROJECT_BINARY_DIR}/occt-headless/OSD_signal.cxx")
+  file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/occt-headless")
+  file(CONFIGURE OUTPUT "${patched_signal}" CONTENT "${signal_text}" @ONLY)
+  get_target_property(signal_sources TKernel SOURCES)
+  list(FILTER signal_sources EXCLUDE REGEX "OSD_signal\\.cxx$")
+  set_property(TARGET TKernel PROPERTY SOURCES "${signal_sources};${patched_signal}")
+  get_target_property(kernel_links TKernel LINK_LIBRARIES)
+  list(FILTER kernel_links EXCLUDE REGEX "^(user32|gdi32)(\\.lib)?$")
+  set_property(TARGET TKernel PROPERTY LINK_LIBRARIES "${kernel_links}")
+endif()

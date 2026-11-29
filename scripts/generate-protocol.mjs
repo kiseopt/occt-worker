@@ -1,4 +1,5 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { buildDigests } from "./build-digest.mjs";
 
 const source = JSON.parse(await readFile(new URL("../protocol/errors.json", import.meta.url), "utf8"));
 const operations = JSON.parse(await readFile(new URL("../protocol/operations.json", import.meta.url), "utf8"));
@@ -6,6 +7,7 @@ const contracts = JSON.parse(await readFile(new URL("../protocol/operation-contr
 const modules = JSON.parse(await readFile(new URL("profile-topology.generated.json", import.meta.url), "utf8"));
 const artifacts = JSON.parse(await readFile(new URL("../protocol/artifacts.json", import.meta.url), "utf8"));
 const buildFlags = JSON.parse(await readFile(new URL("../protocol/build-flags.json", import.meta.url), "utf8"));
+const digests = await buildDigests();
 const occtSource = artifacts.sources?.occt;
 const emsdkSource = artifacts.sources?.emsdk;
 if (artifacts.protocolVersion !== source.protocolVersion) {
@@ -301,7 +303,7 @@ const operationResultHandlePaths = Object.fromEntries(Object.entries(contracts.o
   [...new Map(collectHandlePaths(contract.result).map((path) => [JSON.stringify(path), path])).values()],
 ]));
 
-await mkdir(new URL("../kernel/include/", import.meta.url), { recursive: true });
+await mkdir(new URL("../cpp/kernel/include/", import.meta.url), { recursive: true });
 await mkdir(new URL("../ts/src/", import.meta.url), { recursive: true });
 
 await writeFile(
@@ -330,8 +332,8 @@ await writeFile(
 );
 
 await writeFile(
-  new URL("../kernel/include/build_identity.generated.h", import.meta.url),
-  `// Generated from protocol/artifacts.json and protocol/build-flags.json. Do not edit.\n#pragma once\n\n#define OCCT_PLUGIN_ABI_VERSION_V1 ${artifacts.pluginAbiVersion}u\n#define OCCT_SHARED_BUILD_FAMILY "${artifacts.buildFamilies.shared}"\n#define OCCT_SHARED_OCCT_VERSION "${occtSource.version}"\n#define OCCT_SHARED_EMSDK_VERSION "${emsdkSource.version}"\n#define OCCT_BUILD_THREADS ${buildFlags.threads ? 1 : 0}\n#define OCCT_BUILD_SIMD ${buildFlags.simd ? 1 : 0}\n#define OCCT_BUILD_WASM_EXCEPTIONS ${buildFlags.wasmExceptions ? 1 : 0}\n${cppSideIdentities}\n`,
+  new URL("../cpp/kernel/include/build_identity.generated.h", import.meta.url),
+  `// Generated from protocol/artifacts.json and protocol/build-flags.json. Do not edit.\n#pragma once\n\n#define OCCT_PLUGIN_ABI_VERSION_V1 ${artifacts.pluginAbiVersion}u\n#define OCCT_SHARED_BUILD_FAMILY "${artifacts.buildFamilies.shared}"\n#define OCCT_SHARED_OCCT_VERSION "${occtSource.version}"\n#define OCCT_SHARED_EMSDK_VERSION "${emsdkSource.version}"\n#define OCCT_BUILD_THREADS ${buildFlags.threads ? 1 : 0}\n#define OCCT_BUILD_SIMD ${buildFlags.simd ? 1 : 0}\n#define OCCT_BUILD_WASM_EXCEPTIONS ${buildFlags.wasmExceptions ? 1 : 0}\n#define OCCT_NATIVE_BUILD_DIGEST "${digests.native}"\n#define OCCT_WASM_BUILD_DIGEST "${digests.wasm}"\n${cppSideIdentities}\n`,
 );
 
 await writeFile(
@@ -345,7 +347,7 @@ await writeFile(
 );
 
 await writeFile(
-  new URL("../kernel/include/generated.hpp", import.meta.url),
+  new URL("../cpp/kernel/include/generated.hpp", import.meta.url),
   `// Generated from protocol/errors.json, protocol/operations.json, and protocol/modules.json.\n#pragma once\n\n#include <array>\n#include <string_view>\n\nnamespace occt_worker {\ninline constexpr std::string_view kProtocolVersion = "${source.protocolVersion}";\nenum class ErrorCode {\n${cppItems}\n};\ninline constexpr std::array<const char*, ${operations.operations.length}> kOperationNames = {\n${cppOperations}\n};\n${cppModuleOperations}\nstruct OperationFailurePolicy { const char* operation; ErrorCode code; };\ninline constexpr std::array<OperationFailurePolicy, ${failurePolicies.length}> kOperationFailurePolicies = {{\n${cppFailurePolicies}\n}};\ninline constexpr ErrorCode operationFailureCode(const std::string_view theOperation)\n{\n  for (const auto& aPolicy : kOperationFailurePolicies)\n    if (theOperation == aPolicy.operation) return aPolicy.code;\n  return ErrorCode::KernelError;\n}\nenum class DocumentDispatchKind { None, Obj, Gltf };\nstruct DocumentDispatchPolicy { const char* operation; const char* argument; DocumentDispatchKind kind; };\ninline constexpr std::array<DocumentDispatchPolicy, ${documentPolicies.length}> kDocumentDispatchPolicies = {{\n${cppDocumentPolicies}\n}};\ninline constexpr DocumentDispatchPolicy documentDispatchPolicy(const std::string_view theOperation)\n{\n  for (const auto& aPolicy : kDocumentDispatchPolicies)\n    if (theOperation == aPolicy.operation) return aPolicy;\n  return {"", "", DocumentDispatchKind::None};\n}\nstruct HistorySupportEntry { const char* operation; const char* support; };\ninline constexpr std::array<HistorySupportEntry, ${Object.keys(operations.historySupport).length}> kHistorySupport = {{\n${cppHistory}\n}};\n}\n`,
 );
 

@@ -4,7 +4,7 @@
 
 ## 独立项目代码
 
-为 `occt-worker` 编写的 `kernel/`、`protocol/`、`ts/`、`scripts/`、`tests/`、`docs/` 和根目录项目文件采用 Apache License 2.0。原文见 `LICENSE-APACHE-2.0.txt`。
+为 `occt-worker` 编写的 `cpp/`、`protocol/`、`ts/`、`scripts/`、`tests/`、`docs/` 和根目录项目文件采用 Apache License 2.0。原文见 `LICENSE-APACHE-2.0.txt`。
 
 ## Open CASCADE Technology
 

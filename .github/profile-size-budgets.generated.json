@@ -3,23 +3,23 @@
   "profiles": {
     "core-modeling": {
       "artifact": "core-modeling.wasm",
-      "sizeBytes": 22233192
+      "sizeBytes": 22306983
     },
     "mesh": {
       "artifact": "mesh.wasm",
-      "sizeBytes": 22781157
+      "sizeBytes": 22857202
     },
     "exchange": {
       "artifact": "exchange.wasm",
-      "sizeBytes": 18599871
+      "sizeBytes": 18647056
     },
     "preview": {
       "artifact": "preview.wasm",
-      "sizeBytes": 12707550
+      "sizeBytes": 12739818
     },
     "full-profile": {
       "artifact": "full.wasm",
-      "sizeBytes": 33477758
+      "sizeBytes": 33574757
     }
   }
 }

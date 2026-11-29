@@ -4,7 +4,9 @@ wasm 二进制静态链接了 Open CASCADE Technology。规范的版本、上游
 
 每个 GitHub tag 发布会在 wasm 二进制旁提供 `occt-worker-vX.Y.Z-corresponding-source.tar.gz` 及 SHA-256。该压缩包包含项目源码、构建/重新链接脚本、许可证、清单固定的源码树和生成的 `SOURCE-IDENTITIES.txt`。GitHub 自动生成的源码压缩包不会填充子模块，因此不能代替对应源码包。
 
-从 npm 包或源码目录执行：
+npm 包只包含 JavaScript、声明、WASM/Wasmtime 二进制、原生 C ABI 头文件、产物清单、依赖锁与文档，不包含 C++ 实现、移动二进制或构建工具链。`2.0.0` 版本的完整源码位于 GitHub Release `v2.0` 的 `occt-worker-v2.0.0-corresponding-source.tar.gz`，下载后核对相邻 SHA-256，再解压；其中包含固定版本的上游源码和项目构建/重新链接脚本。
+
+完整源码压缩包提供全部源码；以下已支持的获取与构建命令从保留 Git 元数据的源码 checkout 执行，以便校验上游 commit：
 
 ```text
 npm run bootstrap:sources

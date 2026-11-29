@@ -257,7 +257,7 @@ jobs:
       - run: npm run docs:sizes
       - run: npm run docs:check
       - name: Verify source-generated files
-        run: git diff --exit-code -- protocol/protocol.schema.json protocol/compatibility.snapshot.json ts/src/build-identity.generated.ts ts/src/generated.ts ts/src/protocol-types.generated.ts kernel/include/build_identity.generated.h kernel/include/generated.hpp
+        run: git diff --exit-code -- protocol/protocol.schema.json protocol/compatibility.snapshot.json ts/src/build-identity.generated.ts ts/src/generated.ts ts/src/protocol-types.generated.ts cpp/kernel/include/build_identity.generated.h cpp/kernel/include/generated.hpp
       # test:artifacts runs in the candidate job and symbol closure in shared-path:
       # profiles and shared each rewrite their own family into protocol/artifacts.json,
       # so only a job holding every artifact at once can check a coherent manifest, and
@@ -352,10 +352,11 @@ jobs:
         shell: pwsh
         run: |
           $version = node -p "require('./package.json').version"
-          # release.yml refuses any tag that is not "v$version", so the release URLs are
+          # release.yml verifies the explicit v2.0 -> npm 2.0.0 mapping; release URLs are
           # already known here even though the tag does not exist yet. That is what lets
           # the tested tarball be the published tarball.
-          $base = "https://github.com/${{ github.repository }}/releases/download/v$version/"
+          $releaseTag = if ($version -eq "2.0.0") { "v2.0" } else { "v$version" }
+          $base = "https://github.com/${{ github.repository }}/releases/download/$releaseTag/"
           node scripts/verify-artifacts.mjs --write --release-base-url $base
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run: npm run test:artifacts
@@ -373,6 +374,10 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path release-candidate | Out-Null
           $packOutput = & npm pack --json --pack-destination release-candidate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $packMetadata = Join-Path $env:RUNNER_TEMP 'npm-pack.json'
+          $packOutput | Set-Content -Encoding utf8 $packMetadata
+          node scripts/verify-npm-package.mjs $packMetadata
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $pack = ($packOutput -join [Environment]::NewLine | ConvertFrom-Json)[0]
           "PACKAGE_TARBALL=$((Resolve-Path (Join-Path 'release-candidate' $pack.filename)).Path)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -419,7 +424,8 @@ jobs:
           $emsdkSource = $sources | Where-Object { $_.Path -eq 'vendor/emsdk' }
           $jsonSource = $sources | Where-Object { $_.Path -eq 'vendor/json' }
           @"
-          occt-worker release: v$version
+          occt-worker npm version: $version
+          occt-worker Git release tag: v2.0
           occt-worker commit: ${{ github.sha }}
           OCCT $($occtSource.Version) commit: $($occtSource.Commit) (unmodified upstream source)
           Emscripten SDK $($emsdkSource.Version) commit: $($emsdkSource.Commit)

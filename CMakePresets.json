@@ -1,0 +1,213 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "native-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      },
+      "binaryDir": "${sourceDir}/build/platform/${presetName}"
+    },
+    {
+      "name": "host-native",
+      "inherits": "native-base"
+    },
+    {
+      "name": "wasm",
+      "inherits": "native-base",
+      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+      "cacheVariables": {
+        "OCCT_ROOT": "$env{OCCT_WASM_ROOT}"
+      }
+    },
+    {
+      "name": "android-arm64",
+      "inherits": "native-base",
+      "toolchainFile": "$env{ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake",
+      "cacheVariables": {
+        "ANDROID_ABI": "arm64-v8a",
+        "ANDROID_PLATFORM": "android-24",
+        "ANDROID_STL": "c++_static",
+        "ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES": "ON"
+      }
+    },
+    {
+      "name": "ios-arm64",
+      "inherits": "native-base",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/ios.cmake",
+      "cacheVariables": {
+        "CMAKE_OSX_SYSROOT": "iphoneos"
+      }
+    },
+    {
+      "name": "ios-simulator-arm64",
+      "inherits": "ios-arm64",
+      "cacheVariables": {
+        "CMAKE_OSX_SYSROOT": "iphonesimulator"
+      }
+    },
+    {
+      "name": "harmony-arm64",
+      "inherits": "native-base",
+      "toolchainFile": "$env{HARMONY_NDK_HOME}/build/cmake/ohos.toolchain.cmake",
+      "cacheVariables": {
+        "OHOS_ARCH": "arm64-v8a",
+        "OHOS_STL": "c++_static",
+        "OHOS_PLATFORM": "OHOS"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "host-native",
+      "configurePreset": "host-native",
+      "jobs": 2,
+      "targets": [
+        "occt_native",
+        "kernel-native-e2e",
+        "c-abi-e2e",
+        "c-header-probe"
+      ]
+    },
+    {
+      "name": "wasm",
+      "configurePreset": "wasm",
+      "jobs": 2,
+      "targets": [
+        "occt-worker"
+      ]
+    },
+    {
+      "name": "android-arm64",
+      "configurePreset": "android-arm64",
+      "jobs": 2,
+      "targets": [
+        "occt_native"
+      ]
+    },
+    {
+      "name": "ios-arm64",
+      "configurePreset": "ios-arm64",
+      "jobs": 2,
+      "targets": [
+        "occt_native"
+      ]
+    },
+    {
+      "name": "ios-simulator-arm64",
+      "configurePreset": "ios-simulator-arm64",
+      "jobs": 2,
+      "targets": [
+        "occt_native"
+      ]
+    },
+    {
+      "name": "harmony-arm64",
+      "configurePreset": "harmony-arm64",
+      "jobs": 2,
+      "targets": [
+        "occt_native"
+      ]
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "host-native",
+      "configurePreset": "host-native",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "host-native",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "host-native"
+        },
+        {
+          "type": "build",
+          "name": "host-native"
+        },
+        {
+          "type": "test",
+          "name": "host-native"
+        }
+      ]
+    },
+    {
+      "name": "wasm",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "wasm"
+        },
+        {
+          "type": "build",
+          "name": "wasm"
+        }
+      ]
+    },
+    {
+      "name": "android-arm64",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "android-arm64"
+        },
+        {
+          "type": "build",
+          "name": "android-arm64"
+        }
+      ]
+    },
+    {
+      "name": "ios-arm64",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "ios-arm64"
+        },
+        {
+          "type": "build",
+          "name": "ios-arm64"
+        }
+      ]
+    },
+    {
+      "name": "ios-simulator-arm64",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "ios-simulator-arm64"
+        },
+        {
+          "type": "build",
+          "name": "ios-simulator-arm64"
+        }
+      ]
+    },
+    {
+      "name": "harmony-arm64",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "harmony-arm64"
+        },
+        {
+          "type": "build",
+          "name": "harmony-arm64"
+        }
+      ]
+    }
+  ]
+}

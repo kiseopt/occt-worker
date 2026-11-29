@@ -4,7 +4,15 @@ string(JSON PROJECT_PROTOCOL_VERSION GET "${ARTIFACT_IDENTITY_JSON}" protocolVer
 project(occt-worker VERSION ${PROJECT_PROTOCOL_VERSION} LANGUAGES CXX)
 
 if(NOT EMSCRIPTEN)
-  message(FATAL_ERROR "occt-worker must be built with Emscripten")
+  enable_language(C)
+  find_package(Threads REQUIRED)
+  enable_testing()
+  add_subdirectory(cpp/kernel)
+  add_subdirectory(cpp/c_abi)
+  return()
 endif()
 
-add_subdirectory(kernel)
+if(NOT OCCT_ROOT OR NOT EXISTS "${OCCT_ROOT}/include/opencascade/Standard.hxx")
+  message(FATAL_ERROR "WASM requires OCCT_ROOT (OCCT_WASM_ROOT for the preset) pointing to the matching Emscripten static OCCT installation")
+endif()
+add_subdirectory(cpp/wasm)

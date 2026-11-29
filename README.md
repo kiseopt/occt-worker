@@ -59,18 +59,18 @@ and shape ownership.
 ## Download sizes
 
 <!-- artifact-sizes:start -->
-Package 1.3.3, measured from this checkout's artifacts; gzip level 9, Brotli quality 5, 1 MiB = 1,048,576 bytes.
+Package 2.0.0, measured from this checkout's artifacts; gzip level 9, Brotli quality 5, 1 MiB = 1,048,576 bytes.
 
 | Load | Raw MiB | gzip MiB | Brotli MiB |
 | --- | ---: | ---: | ---: |
-| Standalone kernel | 31.93 | 8.80 | 7.13 |
-| `preview` | 12.12 | 3.72 | 3.09 |
-| `core-modeling` | 21.20 | 6.35 | 5.20 |
-| `mesh` | 21.73 | 6.50 | 5.32 |
-| `exchange` | 17.74 | 5.06 | 4.15 |
-| `full-profile` | 31.93 | 8.80 | 7.13 |
+| Standalone kernel | 32.02 | 8.84 | 7.15 |
+| `preview` | 12.15 | 3.74 | 3.11 |
+| `core-modeling` | 21.27 | 6.38 | 5.22 |
+| `mesh` | 21.80 | 6.52 | 5.34 |
+| `exchange` | 17.78 | 5.08 | 4.16 |
+| `full-profile` | 32.02 | 8.84 | 7.15 |
 | Shared Main (including JS) | 35.80 | 8.84 | 7.07 |
-| Shared Main + all Sides | 37.48 | 9.34 | 7.50 |
+| Shared Main + all Sides | 37.49 | 9.34 | 7.50 |
 
 Files are compressed individually; client code, renderers, and models are excluded. See [Download sizes](docs/artifact-sizes.generated.md) for full data and measurement details.
 <!-- artifact-sizes:end -->

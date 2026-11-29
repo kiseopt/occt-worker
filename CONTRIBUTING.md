@@ -23,7 +23,8 @@ package, Wasmtime, and shared-symbol checks.
 
 | Directory | Contents |
 | --- | --- |
-| `kernel/` | C++ handlers, runtime storage, and WASM interface |
+| `cpp/kernel/` | Platform-independent C++ handlers, runtime storage, and dispatch |
+| `cpp/wasm/`, `cpp/platform/` | Thin WASM entry and platform execution hooks |
 | `protocol/` | Operation contracts, module configuration, errors, and artifact identities |
 | `ts/src/` | Clients, model and sketch helpers, types, and generated runtime configuration |
 | `tests/` | Kernel, TypeScript, browser, Wasmtime, device, and package checks |
@@ -31,6 +32,9 @@ package, Wasmtime, and shared-symbol checks.
 | `docs/` | User guides, architecture, protocol, and build reports |
 | `wasm/` | Standalone release and Wasmtime binaries |
 | `artifacts/` | Isolated Profiles and shared Main/Side files |
+
+Native kernel ownership, cancellation, and build commands are documented in
+[Shared C++ kernel](docs/native-kernel.md).
 
 Independent project contributions use Apache-2.0. Material copied from or applied to
 OCCT retains its LGPL-2.1 plus exception terms and notices. See [licenses](LICENSES.md)

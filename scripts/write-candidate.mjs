@@ -8,7 +8,7 @@ import { join, posix, relative, sep } from "node:path";
 // tag it may be promoted to, the source identities, and a hash of every file shipped.
 //
 // The expected tag is derived rather than passed in: release.yml already refuses any
-// tag that is not "v" + the package version, so the candidate can be packed with its
+// tag that does not match this release mapping, so the candidate can be packed with its
 // final release URLs long before the tag exists.
 
 const CANDIDATE_FILE = "candidate.json";
@@ -58,7 +58,7 @@ const candidate = {
   candidateVersion: 1,
   commit,
   version: packageJson.version,
-  expectedTag: `v${packageJson.version}`,
+  expectedTag: packageJson.version === "2.0.0" ? "v2.0" : `v${packageJson.version}`,
   workflowRunId: runId,
   createdAt: new Date().toISOString(),
   sources: Object.fromEntries(

@@ -236,14 +236,14 @@ const sizeBudgets = {
 };
 
 await Promise.all([
-  mkdir(new URL("../kernel/generated/", import.meta.url), { recursive: true }),
+  mkdir(new URL("../cpp/kernel/generated/", import.meta.url), { recursive: true }),
   mkdir(new URL("../ts/src/", import.meta.url), { recursive: true }),
   mkdir(new URL("../docs/", import.meta.url), { recursive: true }),
   mkdir(new URL("../.github/", import.meta.url), { recursive: true }),
 ]);
 await Promise.all([
   writeFile(new URL("profile-topology.generated.json", import.meta.url), `${JSON.stringify(topology, null, 2)}\n`),
-  writeFile(new URL("../kernel/generated/profile-topology.generated.cmake", import.meta.url), `${cmakeLines.join("\n\n")}\n`),
+  writeFile(new URL("../cpp/kernel/generated/profile-topology.generated.cmake", import.meta.url), `${cmakeLines.join("\n\n")}\n`),
   writeFile(new URL("../ts/src/profile-clients.generated.ts", import.meta.url), profileClients),
   writeFile(new URL("../docs/profile-capabilities.generated.md", import.meta.url), capabilityDoc),
   writeFile(new URL("../docs/profile-capabilities.generated.zh-CN.md", import.meta.url), capabilityDocZh),

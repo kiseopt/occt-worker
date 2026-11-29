@@ -4,7 +4,7 @@
 
 [中文](artifact-sizes.generated.zh-CN.md) | [Documentation](README.md)
 
-Package 1.3.3, measured from this checkout's artifacts; gzip level 9, Brotli quality 5, 1 MiB = 1,048,576 bytes.
+Package 2.0.0, measured from this checkout's artifacts; gzip level 9, Brotli quality 5, 1 MiB = 1,048,576 bytes.
 
 These measurements describe local build files. Rebuilding the same package version can produce different bytes; compare the SHA-256 values in the JSON below when evaluating release assets.
 
@@ -12,14 +12,14 @@ These measurements describe local build files. Rebuilding the same package versi
 
 | Load | Raw MiB | gzip MiB | Brotli MiB |
 | --- | ---: | ---: | ---: |
-| Standalone kernel | 31.93 | 8.80 | 7.13 |
-| `preview` | 12.12 | 3.72 | 3.09 |
-| `core-modeling` | 21.20 | 6.35 | 5.20 |
-| `mesh` | 21.73 | 6.50 | 5.32 |
-| `exchange` | 17.74 | 5.06 | 4.15 |
-| `full-profile` | 31.93 | 8.80 | 7.13 |
+| Standalone kernel | 32.02 | 8.84 | 7.15 |
+| `preview` | 12.15 | 3.74 | 3.11 |
+| `core-modeling` | 21.27 | 6.38 | 5.22 |
+| `mesh` | 21.80 | 6.52 | 5.34 |
+| `exchange` | 17.78 | 5.08 | 4.16 |
+| `full-profile` | 32.02 | 8.84 | 7.15 |
 | Shared Main (including JS) | 35.80 | 8.84 | 7.07 |
-| Shared Main + all Sides | 37.48 | 9.34 | 7.50 |
+| Shared Main + all Sides | 37.49 | 9.34 | 7.50 |
 
 The shared Main total includes its JavaScript glue. Totals sum individually compressed files, not a combined archive. `modeling-viewer` uses the same file as `mesh`.
 
@@ -27,7 +27,7 @@ The shared Main total includes its JavaScript glue. Totals sum individually comp
 
 | Load | Raw MiB | gzip MiB | Brotli MiB |
 | --- | ---: | ---: | ---: |
-| `occt-worker.wasm` | 31.93 | 8.80 | 7.13 |
+| `occt-worker.wasm` | 32.02 | 8.84 | 7.15 |
 | `shared-main.mjs` | 0.67 | 0.09 | 0.08 |
 | `shared-main.wasm` | 35.13 | 8.74 | 6.99 |
 | `geometry-topology.side.wasm` | 0.29 | 0.08 | 0.07 |
@@ -35,15 +35,15 @@ The shared Main total includes its JavaScript glue. Totals sum individually comp
 | `modeling.side.wasm` | 0.21 | 0.06 | 0.04 |
 | `algorithms.side.wasm` | 0.25 | 0.07 | 0.06 |
 | `tessellation.side.wasm` | 0.03 | 0.01 | 0.01 |
-| `mesh.side.wasm` | 0.05 | 0.01 | 0.01 |
+| `mesh.side.wasm` | 0.05 | 0.02 | 0.01 |
 | `exchange-mesh.side.wasm` | 0.43 | 0.14 | 0.12 |
 | `step-shape-exchange.side.wasm` | 0.10 | 0.03 | 0.03 |
 | `cad-document-exchange.side.wasm` | 0.30 | 0.09 | 0.08 |
-| `core-modeling.wasm` | 21.20 | 6.35 | 5.20 |
-| `mesh.wasm` | 21.73 | 6.50 | 5.32 |
-| `exchange.wasm` | 17.74 | 5.06 | 4.15 |
-| `preview.wasm` | 12.12 | 3.72 | 3.09 |
-| `full.wasm` | 31.93 | 8.80 | 7.13 |
+| `core-modeling.wasm` | 21.27 | 6.38 | 5.22 |
+| `mesh.wasm` | 21.80 | 6.52 | 5.34 |
+| `exchange.wasm` | 17.78 | 5.08 | 4.16 |
+| `preview.wasm` | 12.15 | 3.74 | 3.11 |
+| `full.wasm` | 32.02 | 8.84 | 7.15 |
 
 Exact byte counts, full SHA-256 values, and compressor versions are in the [JSON data](artifact-sizes.generated.json).
 

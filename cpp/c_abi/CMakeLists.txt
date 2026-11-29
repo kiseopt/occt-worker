@@ -1,0 +1,42 @@
+add_library(occt_native SHARED instances.cpp buffers.cpp protocol.cpp)
+set_target_properties(occt_native PROPERTIES OUTPUT_NAME occt_kernel)
+if(CMAKE_GENERATOR MATCHES "Ninja")
+  set_property(TARGET occt_native PROPERTY JOB_POOL_COMPILE kernel_compile)
+endif()
+set_target_properties(occt_native PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
+target_compile_definitions(occt_native PRIVATE OCCT_C_ABI_BUILD)
+target_compile_features(occt_native PUBLIC cxx_std_17)
+target_include_directories(occt_native PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(occt_native PRIVATE occt_kernel)
+if(MSVC)
+  target_compile_options(occt_native PRIVATE /EHsc /bigobj)
+endif()
+if(APPLE)
+  target_link_options(occt_native PRIVATE "-Wl,-exported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/native.exports")
+elseif(UNIX)
+  target_link_options(occt_native PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/native.map")
+endif()
+if(NOT CMAKE_CROSSCOMPILING)
+  add_executable(c-abi-e2e "${PROJECT_SOURCE_DIR}/tests/native/c_abi_e2e.cpp")
+  target_include_directories(c-abi-e2e PRIVATE "${PROJECT_SOURCE_DIR}/vendor/json/single_include")
+  target_compile_features(c-abi-e2e PRIVATE cxx_std_17)
+  target_link_libraries(c-abi-e2e PRIVATE occt_native Threads::Threads)
+  add_executable(c-header-probe "${PROJECT_SOURCE_DIR}/tests/native/c_header_probe.c")
+  set_property(TARGET c-header-probe PROPERTY C_STANDARD 11)
+  target_link_libraries(c-header-probe PRIVATE occt_native)
+  add_test(NAME c-abi-e2e COMMAND c-abi-e2e "${PROJECT_BINARY_DIR}/c-abi-e2e.json")
+  set_tests_properties(c-abi-e2e PROPERTIES TIMEOUT 60)
+  add_test(NAME c-header-probe COMMAND c-header-probe)
+endif()
+
+if(IOS)
+  set_target_properties(occt_native PROPERTIES FRAMEWORK TRUE
+    FRAMEWORK_VERSION A MACOSX_FRAMEWORK_IDENTIFIER "org.occt-worker.OcctKernel"
+    OUTPUT_NAME OcctKernel PUBLIC_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/occt_c_abi.h")
+endif()
+install(TARGETS occt_native
+  RUNTIME DESTINATION bin COMPONENT NativeKernel
+  LIBRARY DESTINATION lib COMPONENT NativeKernel
+  ARCHIVE DESTINATION lib COMPONENT NativeKernel
+  FRAMEWORK DESTINATION lib COMPONENT NativeKernel)
+install(FILES occt_c_abi.h DESTINATION include COMPONENT NativeKernel)

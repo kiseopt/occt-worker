@@ -1,6 +1,6 @@
 import { BaseClient } from "./client.js";
 import { COOPERATIVE_OPERATIONS, type OperationName } from "./generated.js";
-import { collectArrayBuffers } from "./protocol-codec.js";
+import { WorkerTransport, type WorkerLike } from "./worker-transport.js";
 import {
   KernelError,
   TimeoutError,
@@ -8,13 +8,6 @@ import {
   type RequestOptions,
   type SharedBufferResult,
 } from "./types.js";
-
-interface WorkerLike {
-  postMessage(message: unknown, transfer?: Transferable[]): void;
-  terminate(): void;
-  addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
-  addEventListener(type: "error", listener: (event: ErrorEvent) => void): void;
-}
 
 export type WorkerInitializationStage = "compiling" | "instantiating" | "ready";
 
@@ -26,7 +19,6 @@ interface QueuedCall {
   id: number;
   op: OperationName;
   args: Record<string, unknown>;
-  transfers: Transferable[];
   timeoutMs?: number;
   signal?: AbortSignal;
   abortListener?: () => void;
@@ -45,7 +37,7 @@ export class WorkerClient extends BaseClient {
   readonly #factory: () => WorkerLike;
   readonly #wasm: ArrayBuffer;
   readonly #options: WorkerClientOptions;
-  #worker: WorkerLike | undefined;
+  #worker: WorkerTransport | undefined;
   #ready!: Promise<void>;
   #rejectReady: ((reason: unknown) => void) | undefined;
   #isReady = false;
@@ -89,14 +81,12 @@ export class WorkerClient extends BaseClient {
       throw options.signal.reason ?? new DOMException("Worker request aborted", "AbortError");
     }
     const id = this.#nextId++;
-    const transfers: Transferable[] = collectArrayBuffers(args);
 
     return new Promise<T>((resolve, reject) => {
       const call: QueuedCall = {
         id,
         op,
         args,
-        transfers,
         resolve: (value) => resolve(value as T),
         reject,
       };
@@ -149,8 +139,9 @@ export class WorkerClient extends BaseClient {
   close(): void {
     if (this.#closed) return;
     this.#closed = true;
-    this.#worker?.terminate();
+    const worker = this.#worker;
     this.#worker = undefined;
+    worker?.close();
     const error = new Error("WorkerClient closed");
     this.#rejectReady?.(error);
     this.#rejectReady = undefined;
@@ -160,9 +151,9 @@ export class WorkerClient extends BaseClient {
 
   #startWorker(): void {
     this.#isReady = false;
-    let worker: WorkerLike;
+    let worker: WorkerTransport;
     try {
-      worker = this.#factory();
+      worker = new WorkerTransport(this.#factory());
     } catch (error) {
       this.#rejectReady = undefined;
       this.#ready = Promise.reject(error);
@@ -172,9 +163,9 @@ export class WorkerClient extends BaseClient {
     this.#worker = worker;
     this.#ready = new Promise((resolve, reject) => {
       this.#rejectReady = reject;
-      const onMessage = (event: MessageEvent): void => {
+      const onMessage = (data: unknown): void => {
         if (worker !== this.#worker || this.#closed) return;
-        const message = event.data as {
+        const message = data as {
           type: string;
           id?: number;
           ok?: boolean;
@@ -230,10 +221,9 @@ export class WorkerClient extends BaseClient {
         );
         this.#dispatchNext();
       };
-      worker.addEventListener("message", onMessage);
-      worker.addEventListener("error", (event) => {
+      worker.onMessage(onMessage);
+      worker.onError((error) => {
         if (worker !== this.#worker || this.#closed) return;
-        const error = event.error ?? new Error(event.message);
         if (!this.#isReady) {
           this.#failInitialization(worker, error, reject);
           return;
@@ -241,7 +231,7 @@ export class WorkerClient extends BaseClient {
         this.#restart(error);
       });
       try {
-        worker.postMessage({ type: "init", wasm: this.#wasm });
+        worker.send({ type: "init", wasm: this.#wasm });
       } catch (error) {
         this.#failInitialization(worker, error, reject);
       }
@@ -252,8 +242,9 @@ export class WorkerClient extends BaseClient {
   }
 
   #restart(reason: unknown): void {
-    this.#worker?.terminate();
+    const worker = this.#worker;
     this.#worker = undefined;
+    worker?.close();
     this.#failCalls(reason);
     this.invalidateEpoch();
     this.#startWorker();
@@ -271,7 +262,7 @@ export class WorkerClient extends BaseClient {
       }, call.timeoutMs);
     }
     try {
-      worker.postMessage(
+      worker.send(
         {
           type: "call",
           id: call.id,
@@ -280,7 +271,6 @@ export class WorkerClient extends BaseClient {
           ...(call.outputBuffers === undefined ? {} : { outputBuffers: call.outputBuffers }),
           ...(call.cancelFlag === undefined ? {} : { cancelBuffer: call.cancelFlag.buffer }),
         },
-        call.transfers,
       );
     } catch (error) {
       this.#clearCall(call);
@@ -291,13 +281,13 @@ export class WorkerClient extends BaseClient {
   }
 
   #failInitialization(
-    worker: WorkerLike,
+    worker: WorkerTransport,
     reason: unknown,
     reject: (reason: unknown) => void,
   ): void {
     if (worker !== this.#worker || this.#isReady) return;
-    worker.terminate();
     this.#worker = undefined;
+    worker.close();
     this.#rejectReady = undefined;
     reject(reason);
   }

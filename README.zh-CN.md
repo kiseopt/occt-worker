@@ -51,18 +51,18 @@ Profile 和共享模块文件作为单独的发布附件提供。共享 Main 包
 ## 下载体积
 
 <!-- artifact-sizes:start -->
-包版本 1.3.3，按当前仓库产物测量；gzip level 9，Brotli quality 5，1 MiB = 1,048,576 字节。
+包版本 2.0.0，按当前仓库产物测量；gzip level 9，Brotli quality 5，1 MiB = 1,048,576 字节。
 
 | 加载内容 | 原始 MiB | gzip MiB | Brotli MiB |
 | --- | ---: | ---: | ---: |
-| 完整独立内核 | 31.93 | 8.80 | 7.13 |
-| `preview` | 12.12 | 3.72 | 3.09 |
-| `core-modeling` | 21.20 | 6.35 | 5.20 |
-| `mesh` | 21.73 | 6.50 | 5.32 |
-| `exchange` | 17.74 | 5.06 | 4.15 |
-| `full-profile` | 31.93 | 8.80 | 7.13 |
+| 完整独立内核 | 32.02 | 8.84 | 7.15 |
+| `preview` | 12.15 | 3.74 | 3.11 |
+| `core-modeling` | 21.27 | 6.38 | 5.22 |
+| `mesh` | 21.80 | 6.52 | 5.34 |
+| `exchange` | 17.78 | 5.08 | 4.16 |
+| `full-profile` | 32.02 | 8.84 | 7.15 |
 | 共享 Main（含 JS） | 35.80 | 8.84 | 7.07 |
-| 共享 Main + 全部 Side | 37.48 | 9.34 | 7.50 |
+| 共享 Main + 全部 Side | 37.49 | 9.34 | 7.50 |
 
 按文件分别压缩，未计入客户端代码、渲染器和模型。完整数据与统计口径见 [下载体积](docs/artifact-sizes.generated.zh-CN.md)。
 <!-- artifact-sizes:end -->

@@ -23,7 +23,8 @@
 
 | 目录 | 内容 |
 | --- | --- |
-| `kernel/` | C++ 操作实现、运行时存储和 WASM 接口 |
+| `cpp/kernel/` | 平台无关的 C++ 操作实现、运行时存储和分发 |
+| `cpp/wasm/`、`cpp/platform/` | WASM 薄入口与平台执行钩子 |
 | `protocol/` | 操作契约、模块配置、错误和产物身份 |
 | `ts/src/` | 客户端、模型及草图辅助代码、类型和生成的运行配置 |
 | `tests/` | 内核、TypeScript、浏览器、Wasmtime、设备和安装包检查 |
@@ -31,6 +32,9 @@
 | `docs/` | 使用指南、架构、协议和构建报告 |
 | `wasm/` | 独立发布版和 Wasmtime 二进制 |
 | `artifacts/` | 独立 Profile 和共享 Main/Side 文件 |
+
+原生内核的内存所有权、取消与构建命令见
+[共享 C++ 内核](docs/native-kernel.md)。
 
 独立项目代码按 Apache-2.0 接收贡献。
 从 OCCT 复制或用于修改 OCCT 的内容保留 LGPL-2.1 加例外条款及其通知，

@@ -1,8 +1,8 @@
 {
   "artifact": "wasm/occt-worker.wasm",
   "standaloneReactor": true,
-  "sizeBytes": 33477758,
-  "sha256": "d5b0504d4e36928c1f6c4cdc60ce06cb97bace7a4b8b96429ef5da973f650993",
+  "sizeBytes": 33574757,
+  "sha256": "c5a2c294d65dc08f0b773d0ae680cadd4c1ce8e3ab02ca2a61134a233e351433",
   "imports": [
     {
       "module": "env",

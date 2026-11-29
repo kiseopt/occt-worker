@@ -87,10 +87,10 @@ RUN source "${EMSDK}/emsdk_env.sh" \
     && emcmake cmake -S . -B build/release/kernel -G Ninja \
          -DCMAKE_BUILD_TYPE=Release -DOCCT_ROOT=/src/build/release/occt-install \
     && cmake --build build/release/kernel --parallel \
-    && wasm-opt build/release/kernel/kernel/occt-worker.wasm -O3 --all-features --converge \
-         -o build/release/kernel/kernel/occt-worker.optimized.wasm \
+    && wasm-opt build/release/kernel/cpp/wasm/occt-worker.wasm -O3 --all-features --converge \
+         -o build/release/kernel/cpp/wasm/occt-worker.optimized.wasm \
     && mkdir -p wasm \
-    && cp build/release/kernel/kernel/occt-worker.optimized.wasm wasm/occt-worker.wasm \
+    && cp build/release/kernel/cpp/wasm/occt-worker.optimized.wasm wasm/occt-worker.wasm \
     && node scripts/verify-wasm.mjs
 
 FROM full AS profiles
@@ -105,7 +105,7 @@ RUN source "${EMSDK}/emsdk_env.sh" \
     && mkdir -p artifacts \
     && node -e 'const profiles = require("./scripts/profile-topology.generated.json").buildProfiles; for (const profile of profiles) console.log(`${profile.target}\t${profile.artifact}`)' \
        | while IFS=$'\t' read -r profile artifact; do \
-         wasm-opt "build/release/profiles/kernel/${profile}.wasm" -O3 --all-features --converge \
+         wasm-opt "build/release/profiles/cpp/wasm/${profile}.wasm" -O3 --all-features --converge \
            -o "artifacts/${artifact}"; \
        done
 
@@ -138,11 +138,11 @@ RUN source "${EMSDK}/emsdk_env.sh" \
          -DKERNEL_BUILD_SHARED=ON \
     && cmake --build build/release/shared/kernel --parallel \
     && mkdir -p artifacts \
-    && cp build/release/shared/kernel/kernel/shared-main.mjs artifacts/shared-main.mjs \
-    && cp build/release/shared/kernel/kernel/shared-main.wasm artifacts/shared-main.wasm \
+    && cp build/release/shared/kernel/cpp/wasm/shared-main.mjs artifacts/shared-main.mjs \
+    && cp build/release/shared/kernel/cpp/wasm/shared-main.wasm artifacts/shared-main.wasm \
     && node -e 'const sides = require("./scripts/profile-topology.generated.json").sides; for (const side of sides) console.log(`${side.target}\t${side.artifact}`)' \
        | while IFS=$'\t' read -r target artifact; do \
-         cp "build/release/shared/kernel/kernel/${target}.wasm" "artifacts/${artifact}"; \
+         cp "build/release/shared/kernel/cpp/wasm/${target}.wasm" "artifacts/${artifact}"; \
        done
 
 FROM shared AS build-all

@@ -4,7 +4,7 @@
 
 ## Independent project code
 
-The `kernel/`, `protocol/`, `ts/`, `scripts/`, `tests/`, `docs/`, and root project files authored for occt-worker are licensed under Apache License 2.0. See `LICENSE-APACHE-2.0.txt` in a source distribution.
+The `cpp/`, `protocol/`, `ts/`, `scripts/`, `tests/`, `docs/`, and root project files authored for occt-worker are licensed under Apache License 2.0. See `LICENSE-APACHE-2.0.txt` in a source distribution.
 
 ## Open CASCADE Technology
 

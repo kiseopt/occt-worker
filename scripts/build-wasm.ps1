@@ -1,14 +1,20 @@
 param(
   [ValidateSet('Release', 'Debug')]
-  [string]$Configuration = 'Release'
+  [string]$Configuration = 'Release',
+  [string]$BuildRoot,
+  [string]$OcctInstall,
+  [ValidateRange(1, 64)][int]$Jobs = 4
 )
 
 $ErrorActionPreference = 'Stop'
+# Bound LLVM/Binaryen worker pools as well as Ninja on memory-constrained hosts.
+$env:EMCC_CORES = [string]$Jobs
+$env:BINARYEN_CORES = [string]$Jobs
 $repo = Split-Path -Parent $PSScriptRoot
 $emsdk = Join-Path $repo 'vendor/emsdk'
-$buildRoot = Join-Path $repo "build/$($Configuration.ToLowerInvariant())"
+$buildRoot = if ($BuildRoot) { [IO.Path]::GetFullPath($BuildRoot) } else { Join-Path $repo "build/$($Configuration.ToLowerInvariant())" }
 $occtBuild = Join-Path $buildRoot 'occt-build'
-$occtInstall = Join-Path $buildRoot 'occt-install'
+$occtInstall = if ($OcctInstall) { [IO.Path]::GetFullPath($OcctInstall) } else { Join-Path $buildRoot 'occt-install' }
 $kernelBuild = Join-Path $buildRoot 'kernel'
 # Shared with build-profiles.ps1: both link against the same non-PIC OCCT install,
 # so a repeated link of an unchanged module can reuse its ThinLTO codegen.
@@ -51,7 +57,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $occtInstall 'include/opencascade/St
     "-DCMAKE_CXX_FLAGS=$($buildConfig.OcctCxxFlags -join ' ')" `
     @occtCMakeArguments
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-  & cmake --build $occtBuild --target install --parallel
+  & cmake --build $occtBuild --target install --parallel $Jobs
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
@@ -60,12 +66,12 @@ if (-not (Test-Path -LiteralPath (Join-Path $occtInstall 'include/opencascade/St
   "-DOCCT_ROOT=$occtInstall" `
   "-DOCCT_WORKER_THINLTO_CACHE=$thinltoCache"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-& cmake --build $kernelBuild --parallel
+& cmake --build $kernelBuild --parallel $Jobs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$builtArtifact = Join-Path $kernelBuild 'kernel/occt-worker.wasm'
+$builtArtifact = Join-Path $kernelBuild 'cpp/wasm/occt-worker.wasm'
 if ($Configuration -eq 'Release') {
-  $optimizedArtifact = Join-Path $kernelBuild 'kernel/occt-worker.optimized.wasm'
+  $optimizedArtifact = Join-Path $kernelBuild 'cpp/wasm/occt-worker.optimized.wasm'
   # No --converge. Measured on this artifact (27,538,292 byte input):
   #   -O3 --all-features              34s -> 27,479,242 bytes
   #   -O3 --all-features --converge  212s -> 27,478,954 bytes

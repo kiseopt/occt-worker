@@ -1,0 +1,8 @@
+_occt_abi_version
+_occt_create
+_occt_destroy
+_occt_invoke_async
+_occt_cancel
+_occt_alloc_buffer
+_occt_get_buffer_ptr
+_occt_release_buffer

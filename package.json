@@ -1,6 +1,6 @@
 {
   "name": "occt-worker",
-  "version": "1.3.3",
+  "version": "2.0.0",
   "description": "OCCT geometry kernel for WebAssembly - narrow message protocol, reproducible workflows, browser and Node first",
   "author": "occt-worker contributors",
   "repository": {
@@ -26,17 +26,10 @@
   "files": [
     "dist",
     "wasm",
-    "kernel",
-    "protocol",
-    "ts",
-    "scripts",
+    "cpp/c_abi/occt_c_abi.h",
+    "protocol/artifacts.json",
     "docs",
-    "examples",
-    "CMakeLists.txt",
-    "package-lock.json",
     "npm-shrinkwrap.json",
-    "tsconfig.json",
-    ".gitmodules",
     "CONTRIBUTING.md",
     "CONTRIBUTING.zh-CN.md",
     "SOURCE.md",

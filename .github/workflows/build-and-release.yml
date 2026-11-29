@@ -1,0 +1,161 @@
+name: Four target builds and parity
+on:
+  pull_request:
+  push:
+    branches: ['**']
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  wasm-and-parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Identify OCCT and compiler cache inputs
+        id: identity
+        shell: bash
+        run: |
+          node -e "const m=require('./protocol/artifacts.json'); console.log('occt='+m.sources.occt.version+'-'+m.sources.occt.commit)" >> "$GITHUB_OUTPUT"
+          compiler=$(cc --version | head -1)
+          if command -v xcodebuild >/dev/null; then compiler="$compiler $(xcodebuild -version)"; fi
+          echo "compiler=$(printf '%s' "$compiler" | shasum -a 256 | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            build/platform/host-native/occt
+            build/platform/host-native/lin64
+            build/platform/host-native/include/opencascade
+            build/linux-wasm/occt-install
+          key: occt-${{ steps.identity.outputs.occt }}-${{ steps.identity.outputs.compiler }}-${{ runner.os }}-host-wasm-${{ hashFiles('protocol/artifacts.json', 'CMakePresets.json', 'cmake/**', 'scripts/build-config.ps1', 'scripts/build-linux-wasm.ps1', 'cpp/kernel/CMakeLists.txt') }}
+      - name: Build real Linux host library and C ABI tests
+        run: |
+          cmake --preset host-native
+          cmake --build --preset host-native
+          ctest --preset host-native
+          python scripts/validate-native-artifact.py build/platform/host-native/cpp/c_abi/libocct_kernel.so --arch x86_64 --report build/host-artifact.json
+      - name: Build real WASM
+        shell: pwsh
+        run: ./scripts/build-linux-wasm.ps1
+      - name: Compare real WASM and host library
+        env:
+          OCCT_NATIVE_LIBRARY: ${{ github.workspace }}/build/platform/host-native/cpp/c_abi/libocct_kernel.so
+        run: |
+          node tests/native/parity-e2e.mjs "$OCCT_NATIVE_LIBRARY"
+          node tests/native/transport-e2e.mjs
+          node tests/native/transport-host-e2e.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: parity-evidence
+          path: |
+            build/route2-evidence/
+            build/platform/host-native/*e2e.json
+            build/host-artifact.json
+          if-no-files-found: error
+  mobile:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: android-arm64
+            os: ubuntu-latest
+          - target: ios-xcframework
+            os: macos-15
+          - target: harmony-arm64
+            os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci && npm run generate
+      - name: Configure Android NDK
+        if: matrix.target == 'android-arm64'
+        run: |
+          sdkmanager 'ndk;27.1.12297006'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
+      - name: Install verified HarmonyOS SDK
+        if: matrix.target == 'harmony-arm64'
+        env:
+          HARMONY_NDK_URL: ${{ vars.HARMONY_NDK_URL }}
+          HARMONY_NDK_SHA256: ${{ vars.HARMONY_NDK_SHA256 }}
+        run: |
+          if [[ -z "$HARMONY_NDK_URL" || -z "$HARMONY_NDK_SHA256" ]]; then
+            echo '::error::Configure HARMONY_NDK_URL and HARMONY_NDK_SHA256; missing HarmonyOS SDK blocks publication.'
+            exit 1
+          fi
+          curl --fail --location "$HARMONY_NDK_URL" --output "$RUNNER_TEMP/harmony.tar.gz"
+          echo "$HARMONY_NDK_SHA256  $RUNNER_TEMP/harmony.tar.gz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/harmony"
+          tar -xf "$RUNNER_TEMP/harmony.tar.gz" -C "$RUNNER_TEMP/harmony"
+          toolchain=$(find "$RUNNER_TEMP/harmony" -path '*/build/cmake/ohos.toolchain.cmake' -print -quit)
+          test -n "$toolchain"
+          echo "HARMONY_NDK_HOME=${toolchain%/build/cmake/ohos.toolchain.cmake}" >> "$GITHUB_ENV"
+      - name: Identify OCCT and compiler cache inputs
+        id: identity
+        shell: bash
+        run: |
+          node -e "const m=require('./protocol/artifacts.json'); console.log('occt='+m.sources.occt.version+'-'+m.sources.occt.commit)" >> "$GITHUB_OUTPUT"
+          compiler=$(cc --version | head -1)
+          if command -v xcodebuild >/dev/null; then compiler="$compiler $(xcodebuild -version)"; fi
+          echo "compiler=$(printf '%s' "$compiler" | shasum -a 256 | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            build/platform/${{ matrix.target }}/occt
+            build/platform/${{ matrix.target }}/lin64
+            build/platform/${{ matrix.target }}/include/opencascade
+            build/platform/ios-arm64/occt
+            build/platform/ios-arm64/mac64
+            build/platform/ios-arm64/include/opencascade
+            build/platform/ios-simulator-arm64/occt
+            build/platform/ios-simulator-arm64/mac64
+            build/platform/ios-simulator-arm64/include/opencascade
+          key: occt-${{ steps.identity.outputs.occt }}-${{ steps.identity.outputs.compiler }}-${{ runner.os }}-${{ matrix.target }}-${{ hashFiles('protocol/artifacts.json', 'CMakePresets.json', 'cmake/**', 'cpp/kernel/CMakeLists.txt', 'scripts/build-ios-xcframework.cmake') }}-sdk-${{ vars.HARMONY_NDK_SHA256 }}-${{ env.ANDROID_NDK_HOME }}
+      - name: Build and validate Android or HarmonyOS
+        if: matrix.target != 'ios-xcframework'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          cmake --preset "$TARGET"
+          cmake --build --preset "$TARGET"
+          cmake --install "build/platform/$TARGET" --prefix "$PWD/build/mobile-package" --component NativeKernel --strip
+          platform_args=()
+          if [[ "$TARGET" == android-arm64 ]]; then platform_args+=(--android); fi
+          python scripts/validate-native-artifact.py build/mobile-package/lib/libocct_kernel.so --arch arm64 "${platform_args[@]}" --report "build/$TARGET-artifact.json"
+          cp LICENSES.md THIRD-PARTY-NOTICES.txt SOURCE.md build/mobile-package/
+          mkdir -p release-assets
+          tar -czf "release-assets/occt-kernel-$TARGET.tar.gz" -C build/mobile-package .
+      - name: Build and validate XCFramework
+        if: matrix.target == 'ios-xcframework'
+        run: |
+          cmake -P scripts/build-ios-xcframework.cmake
+          cp LICENSES.md THIRD-PARTY-NOTICES.txt SOURCE.md release-assets/OcctKernel.xcframework/
+          ditto -c -k --keepParent release-assets/OcctKernel.xcframework release-assets/OcctKernel.xcframework.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mobile-package-${{ matrix.target }}
+          path: |
+            release-assets/*.tar.gz
+            release-assets/*.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mobile-validation-${{ matrix.target }}
+          path: |
+            build/*-artifact.json
+            build/platform/*/artifact.json

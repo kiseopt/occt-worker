@@ -1,0 +1,12 @@
+{
+  global:
+    occt_abi_version;
+    occt_create;
+    occt_destroy;
+    occt_invoke_async;
+    occt_cancel;
+    occt_alloc_buffer;
+    occt_get_buffer_ptr;
+    occt_release_buffer;
+  local: *;
+};
