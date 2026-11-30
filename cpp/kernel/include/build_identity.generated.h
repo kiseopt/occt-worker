@@ -8,8 +8,8 @@
 #define OCCT_BUILD_THREADS 0
 #define OCCT_BUILD_SIMD 0
 #define OCCT_BUILD_WASM_EXCEPTIONS 1
-#define OCCT_NATIVE_BUILD_DIGEST "b24dcd54ba4b53a2e1a677e995cb5a573014f420dbb0595a39fb2012d08c8bf3"
-#define OCCT_WASM_BUILD_DIGEST "4f635919e3f92a42c4412e5d9cb4ecb66b2bbda814c0a43b66b33fb59953a1ad"
+#define OCCT_NATIVE_BUILD_DIGEST "3a11731cd97037fad199309251f60d83fe093a82fae8a4154ae305b682d266b3"
+#define OCCT_WASM_BUILD_DIGEST "595e74aa4baf1fb7963181fc10f15db1d08ec4aad41f0441e501a2dc8b601a44"
 #define OCCT_SIDE_NAME_geometry_topology "geometry-topology"
 #define OCCT_SIDE_SEMANTIC_MODULE_geometry_topology "geometry-topology"
 #define OCCT_SIDE_NAME_topology_query "topology-query"
