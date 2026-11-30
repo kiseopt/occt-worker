@@ -26,6 +26,11 @@
 | [Profile 能力表](profile-capabilities.generated.zh-CN.md) | 从配置生成的各 Profile 操作范围 |
 | [下载体积](artifact-sizes.generated.zh-CN.md) | 原始、gzip 和 Brotli 实测大小及产物哈希 |
 | [构建与测试](building.zh-CN.md) | 源码准备、代码生成、WASM 构建、缓存和验证 |
+| [原生内核（英文）](native-kernel.md) | 共享 C++ 内核结构、内存缓冲区与取消限制 |
+| [原生 C ABI（英文）](native-abi.md) | 八个 `extern "C"` 入口、线程模型与缓冲区归属 |
+| [原生客户端（英文）](native-client.md) | `KernelTransport`、`createNativeClient` 与二进制帧格式 |
+| [多平台构建（英文）](platform-builds.md) | 宿主原生、WASM、Android、iOS 与 HarmonyOS 的 CMake Presets |
+| [多端发布流程（英文）](four-target-release.md) | CI 一致性门禁、OIDC npm 发布与移动端 Release 产物 |
 | [贡献指南](../CONTRIBUTING.zh-CN.md) | 修改流程和仓库结构 |
 | [变更记录](../CHANGELOG.zh-CN.md) | 已发布版本的改动 |
 

@@ -27,6 +27,11 @@ for the part of your application you are working on.
 | [Profile table](profile-capabilities.generated.md) | Generated operation coverage for each Profile |
 | [Download sizes](artifact-sizes.generated.md) | Measured raw, gzip, and Brotli sizes with artifact hashes |
 | [Building and testing](building.md) | Source checkout, generation, WASM builds, caches, and verification |
+| [Native kernel](native-kernel.md) | Shared C++ kernel layout, memory buffers, and cancellation limits |
+| [Native C ABI](native-abi.md) | Eight `extern "C"` entrypoints, threading, and buffer ownership |
+| [Native client](native-client.md) | `KernelTransport`, `createNativeClient`, and binary framing |
+| [Platform builds](platform-builds.md) | CMake presets for host native, WASM, Android, iOS, and HarmonyOS |
+| [Multi-target release](four-target-release.md) | CI parity gate, OIDC npm publishing, and mobile Release assets |
 | [Contributing](../CONTRIBUTING.md) | Change workflow and repository layout |
 | [Changelog](../CHANGELOG.md) | Released changes |
 

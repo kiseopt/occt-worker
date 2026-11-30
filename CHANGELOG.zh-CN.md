@@ -1,5 +1,41 @@
 # 变更记录
 
+## 2.0.0 - 2026-11-30
+
+### 新增
+
+- 抽离纯 C++ OCCT 共享几何内核（`cpp/kernel/`），去除 Emscripten 及平台头文件依赖；
+  网格与文件交换在内核层产出独立内存态 `OwnedByteBuffer`，原生构建支持协作式取消。
+- 新增极简原生 C ABI（`cpp/c_abi/occt_c_abi.h`），导出 8 个 `extern "C"` 入口，
+  提供按实例隔离的后台工作线程、全量异常兜底以及线程安全且幂等的 `occt_destroy` /
+  `occt_release_buffer` 资源回收。
+- TypeScript 新增 `KernelTransport`、`WorkerTransport`、`NativeClient` 与
+  `createNativeClient(transport)`，复用 `BaseClient`、`ShapeHandle` 与 `ParametricModel`，
+  采用零 Base64 二进制帧传输，并在关闭或通道错误时立即 reject 全部在途 Promise。
+- 新增多端 CMake Presets（`host-native`、`wasm`、`android-arm64`、`ios-arm64`、
+  `ios-simulator-arm64`、`harmony-arm64`）与 GitHub Actions 工作流
+  （`.github/workflows/build-and-release.yml`），包含真实 WASM vs 原生动态库 5 夹具
+  一致性门禁、Android `arm64-v8a`（16 KiB 对齐）与 iOS `OcctKernel.xcframework`
+  发布压缩包及 `SHA256SUMS.txt`（HarmonyOS CI 与发布暂缓）。
+- `initialize().buildFlags` 新增 `runtimeKind`（`'wasm' | 'native'`）与 `buildDigest`；
+  原生模式下 `stats()` 同步返回 `nativeMemoryBytes`。
+- 在 `docs/` 下补充原生内核、C ABI、原生客户端、平台构建与多端发布说明文档。
+
+### 变更
+
+- 既有 Web/Node WASM 公开 API（`BaseClient`、`WorkerClient`、`DirectClient`、
+  `occt-worker/worker`、`occt-worker/wasm`、`occt-worker/wasm/wasmtime`）保持完全兼容；
+  `WorkerClient` 内部改为通过 `WorkerTransport` 传输。
+- npm 包（`2.0.0`，Git 标签 `v2.0`）仅包含运行时 JS、类型声明、WASM 产物与
+  `cpp/c_abi/occt_c_abi.h`；移动端原生库仅作为 GitHub Release 附件分发。
+
+### 修复
+
+- 移除原生 OCCT 构建中的无头不兼容 GUI 依赖（Windows `USER32`/`GDI32` 弹窗与 Apple
+  平台 `TKService` 未使用的 `UIKit`/`AppKit` 链接）。
+- 将 Windows 引导脚本中的 `Expand-Archive` 替换为 `tar.exe`，修复新版 Windows runner
+  下 PowerShell 5.1 解压报错。
+
 ## 1.3.3 - 2026-09-06
 
 ### 修复

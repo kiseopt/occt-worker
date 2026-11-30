@@ -1,5 +1,46 @@
 # Changelog
 
+## 2.0.0 - 2026-11-30
+
+### Added
+
+- Shared pure C++ OCCT geometry kernel (`cpp/kernel/`) decoupled from Emscripten and
+  platform headers, with standalone in-memory `OwnedByteBuffer` outputs for meshes and
+  file exchange, plus cooperative cancellation for native builds.
+- Minimal C ABI (`cpp/c_abi/occt_c_abi.h`) exposing 8 `extern "C"` entrypoints with
+  per-instance background worker threads, full exception boundaries, and thread-safe,
+  idempotent `occt_destroy` / `occt_release_buffer` lifecycle management.
+- TypeScript `KernelTransport`, `WorkerTransport`, `NativeClient`, and
+  `createNativeClient(transport)` reusing `BaseClient`, `ShapeHandle`, and
+  `ParametricModel` with zero-Base64 binary frame transport and immediate rejection of
+  in-flight promises on close or transport failure.
+- Multi-target CMake presets (`host-native`, `wasm`, `android-arm64`, `ios-arm64`,
+  `ios-simulator-arm64`, `harmony-arm64`) and CI workflow
+  (`.github/workflows/build-and-release.yml`) with real WASM vs native five-fixture
+  parity checks, Android `arm64-v8a` (16 KiB aligned) and iOS `OcctKernel.xcframework`
+  release archives, and `SHA256SUMS.txt` (HarmonyOS CI/release is deferred for now).
+- `initialize().buildFlags` now reports `runtimeKind` (`'wasm' | 'native'`) and
+  `buildDigest`; `stats()` additionally reports `nativeMemoryBytes` in native mode.
+- Native kernel, C ABI, native client, platform build, and release documentation under
+  `docs/`.
+
+### Changed
+
+- Existing Web/Node WASM public APIs (`BaseClient`, `WorkerClient`, `DirectClient`,
+  `occt-worker/worker`, `occt-worker/wasm`, `occt-worker/wasm/wasmtime`) remain
+  backwards-compatible; `WorkerClient` now delegates internally to `WorkerTransport`.
+- The npm package (`2.0.0`, Git tag `v2.0`) ships runtime JS, TypeScript declarations,
+  WASM artifacts, and `cpp/c_abi/occt_c_abi.h`. Native mobile libraries are published
+  only as GitHub Release assets.
+
+### Fixed
+
+- Stripped headless-incompatible GUI dependencies from native OCCT builds (Windows
+  `USER32`/`GDI32` fault dialogs and unused Apple `UIKit`/`AppKit` linkage in
+  `TKService`).
+- Replaced `Expand-Archive` with `tar.exe` in Windows bootstrap scripts for PowerShell
+  5.1 compatibility on newer Windows runners.
+
 ## 1.3.3 - 2026-09-06
 
 ### Fixed

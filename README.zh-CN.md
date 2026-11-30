@@ -39,6 +39,7 @@ Profile 决定操作范围；几何精度由操作和参数决定。
 | 直接使用完整能力 | 完整独立内核：`DirectClient` 或 `WorkerClient` | 加载 npm 包附带的一个完整 WASM。前者在调用线程计算，后者在 Worker 中计算。 |
 | 只加载选定的能力组合 | 独立 Profile：`createProfileClient(profile, options)` | 在 Worker 中加载上表对应的一个 WASM；每个实例独立保存形状。 |
 | 随使用逐步加载操作模块 | 共享 Main/Side：`SharedClient` | 先加载公共内核 Main，首次调用时再加载对应操作模块 Side；模块共用同一份形状，已加载模块持续驻留。 |
+| 通过自定义桥接驱动原生 C++ 库 | 原生 C ABI：`createNativeClient(transport)` | 通过 `KernelTransport` 复用同一套 `BaseClient` API 与零 Base64 二进制传输；Android/iOS 原生库随 GitHub Release 分发，C 头文件位于 `cpp/c_abi/occt_c_abi.h`。 |
 
 需要多个独立 Profile 配合时，用 `GeometryEngine` 路由操作并复制所需形状，
 通过 `EngineCompatClient` 使用作用域 API。一次只保留一个 Profile、随应用模式切换时，

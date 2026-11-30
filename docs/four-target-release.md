@@ -9,7 +9,10 @@ dependency lock, licensing notices and source acquisition instructions. Project
 implementation source, reproduction scripts and presets live in the complete
 corresponding-source Release archive.
 The Release includes the existing complete corresponding-source archive and
-modular WASM downloads as well as the three mobile archives and `SHA256SUMS.txt`.
+modular WASM downloads as well as the mobile archives (`occt-kernel-android-arm64.tar.gz`,
+`OcctKernel.xcframework.zip`) and `SHA256SUMS.txt`. HarmonyOS (`harmony-arm64`) is
+deferred from the `2.0.0` CI/Release matrix and can be re-enabled when
+`HARMONY_NDK_URL` and `HARMONY_NDK_SHA256` are configured.
 
 ## Required repository setup
 

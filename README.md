@@ -43,6 +43,7 @@ See the [Profile capability table](docs/profile-capabilities.generated.md) for e
 | Use all operations directly | Complete standalone kernel: `DirectClient` or `WorkerClient` | Loads one complete WASM included in the npm package. The former computes on the calling thread; the latter computes in a Worker. |
 | Load one selected set of operations | Isolated Profile: `createProfileClient(profile, options)` | Loads one WASM for a Profile from the table above in a Worker; each instance owns its shapes. |
 | Load operation modules as they are used | Shared Main/Side: `SharedClient` | Loads the common Main kernel first, then the relevant Side operation module on first use. Modules share shapes and remain loaded. |
+| Drive a native C++ library via a custom bridge | Native C ABI: `createNativeClient(transport)` | Uses the same `BaseClient` API over `KernelTransport` with zero-Base64 binary frames; native Android/iOS binaries are shipped as GitHub Release assets and the C header ships at `cpp/c_abi/occt_c_abi.h`. |
 
 For several isolated Profiles working together, use `GeometryEngine` to route
 operations and copy the required shapes. `EngineCompatClient` exposes the scoped API.
