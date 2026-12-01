@@ -1,0 +1,44 @@
+name: Quick Check
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quick-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: TS, Node tests, docs & package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Verify generated files are up to date
+        run: |
+          git diff --exit-code -- \
+            protocol/protocol.schema.json \
+            protocol/compatibility.snapshot.json \
+            ts/src/build-identity.generated.ts \
+            ts/src/generated.ts \
+            ts/src/protocol-types.generated.ts \
+            cpp/kernel/include/build_identity.generated.h \
+            cpp/kernel/include/generated.hpp
+      - run: npm run docs:check
+      - name: Verify npm package contents
+        run: |
+          npm pack --dry-run --ignore-scripts --json > "$RUNNER_TEMP/pack.json"
+          node scripts/verify-npm-package.mjs "$RUNNER_TEMP/pack.json"

@@ -3,8 +3,7 @@ name: CI
 on:
   push:
     branches:
-      - main
-  pull_request:
+      - "release/**"
   workflow_dispatch:
 
 permissions:
@@ -327,7 +326,7 @@ jobs:
   candidate:
     name: release candidate
     needs: [release-path, shared-path, debug-path, verify, browser]
-    if: github.event_name == 'push'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
